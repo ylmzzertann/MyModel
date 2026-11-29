@@ -576,10 +576,20 @@ def main(argv: list[str] | None = None) -> None:
                         help="Testten sonra geliştirme + test verisiyle yeniden eğitip onu kaydet")
     parser.add_argument("--output-dir", default=None,
                         help="Çıktıları models/ yerine bu klasöre yaz (feature_schema.md dahil)")
+    parser.add_argument("--exclude-groups", default=None,
+                        help="Bu özellik gruplarını aday listesinden çıkar (virgülle ayrılmış, ör. 'lines'). "
+                             "Bir veri kaynağı kuruduğunda o grup olmadan model eğitmek için.")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     if args.output_dir:
         set_output_dir(args.output_dir)
+
+    manually_excluded = [g.strip() for g in (args.exclude_groups or "").split(",") if g.strip()]
+    unknown = [g for g in manually_excluded if g not in ft.FEATURE_GROUPS]
+    if unknown:
+        raise SystemExit(f"Bilinmeyen özellik grubu: {unknown}. Geçerli gruplar: {list(ft.FEATURE_GROUPS)}")
+    if "base" in manually_excluded:
+        raise SystemExit("'base' grubu çıkarılamaz; model en az Elo farkına ihtiyaç duyar.")
 
     test_from = args.test_from or default_test_from(date.today())
     folds = make_folds(test_from)
@@ -594,6 +604,12 @@ def main(argv: list[str] | None = None) -> None:
 
     # a) özellik grupları
     groups, excluded = candidate_groups(dev[dev["date"] < elo_tune_until])
+    # --exclude-groups: veri kaynağı kurumuş bir grubu bilinçli olarak modelin dışında bırakmak için.
+    # Grup aday listesinden hiç geçmeden çıkarılır; gerekçesi feature_schema.md'ye yazılır.
+    for g in manually_excluded:
+        for c in groups.pop(g, []):
+            excluded.append({"name": c, "reason": f"'{g}' grubu --exclude-groups ile elle çıkarıldı"})
+        log.warning("Özellik grubu elle çıkarıldı (--exclude-groups): %s", g)
     for e in excluded:
         log.warning("Özellik aday listesinden çıkarıldı: %s — %s", e["name"], e["reason"])
     log.info("a) Özellik grubu ileri seçimi (CV):")
@@ -726,6 +742,7 @@ def main(argv: list[str] | None = None) -> None:
         "cv_folds": [f"{a.date()} - {b.date()}" for a, b in folds], "elo_tune_until": str(elo_tune_until.date()),
         "fitted_on": fitted_on, "data_end": str(data_end.date()),
         "excluded": excluded, "selection": selection, "chosen_groups": chosen_groups,
+        "manually_excluded_groups": manually_excluded,
         "nan_rates": {c: float(dev[c].isna().mean()) for c in cols},
         "test_metrics": test_metrics, "ece": ece, "library_versions": library_versions(),
         "last_match_by_source": {k: str(v.date()) for k, v in store.last_match_by_source.items()},
@@ -751,7 +768,8 @@ def main(argv: list[str] | None = None) -> None:
     if ctx["elo_tuning"] is not None:
         ctx["elo_tuning"].to_csv(ELO_TUNING_PATH, index=False)
     METRICS_PATH.write_text(json.dumps({
-        "elo_params": store.elo_params, "chosen_groups": chosen_groups, "component_params": component_params,
+        "elo_params": store.elo_params, "chosen_groups": chosen_groups,
+        "manually_excluded_groups": manually_excluded, "component_params": component_params,
         "ensemble": contract["ensemble"], "cv_objective": {"objective": cv_final[0], "log_loss": cv_final[1],
                                                            "uefa_log_loss": cv_final[2]},
         "test_metrics": test_metrics, "ece": ece, "data_range": meta["data_range"], "trained_at": trained_at,

@@ -1,0 +1,175 @@
+# DEVAM — yeni oturum için durum devri
+
+**Son güncelleme: 29.11.2026.** Yeni bir oturuma başlarken ilk bu dosyayı oku. Projenin ne olduğu ve nasıl çalıştığı [README.md](README.md), simülasyona bağlama rehberi [ENTEGRASYON.md](ENTEGRASYON.md) dosyasında.
+
+## Tek paragrafta proje
+
+Avrupa futbolu maç sonucu tahmin modeli. 27 ligin 2008'den bugüne maçları (football-data.co.uk) ve UEFA maçları + oyuncu verisi (Transfermarkt veri seti) ile eğitiliyor. Çıktı iki türlü: kazanma/beraberlik/kaybetme olasılıkları ve tam skor dağılımı. Model üç parçanın topluluğu: XGBoost, Lojistik Regresyon ve Poisson skor modeli. Haftalık bir Windows görevi veriyi indirip takım durumlarını yeniliyor, performansı ölçüyor, gerektiğinde modeli yeniden eğitiyor ve simülasyon için tahmin tablosu üretiyor.
+
+**29.11.2026'da model değişti: oyuncu bazlı özellikler modelden çıkarıldı.** Gerekçe aşağıda, "Oyuncu verisi çöktü" bölümünde. Bu bir iyileştirme değil, hasar kontrolü.
+
+## Şu anki durum (29.11.2026)
+
+| | |
+|---|---|
+| Üretim modeli | 29.11.2026'da elle eğitildi, **oyuncu verisi olmadan**, 12 özellik |
+| Sözleşme hash'i | `a928508ab9e9470e1dd3974f7e5207f9aa6970e9f7fe22733faba5524390311a` |
+| Önceki model | `models/arsiv/2026-11-29_0430/` (16.11 tarihli, oyuncu verili, 18 özellik) |
+| Maç verisi | 25.11.2026'ya kadar güncel; eğitim verisinin son maçı 24.11.2026 |
+| Oyuncu verisi | **Kullanılmıyor** (kaynak 28.06.2026'da donmuş) |
+| Simülasyon tablosu | `exports/sim_predictions_latest.json`, referans tarih 29.11.2026, 11.130 tahmin |
+| Haftalık görev | Kurulu ve çalışıyor. Sonraki çalışma: **30.11.2026 09:00** |
+| Model kalitesi | CV ölçütü 0.96081 · test log-loss 0.9919 (tüm maçlar), 0.9551 (UEFA) |
+
+Seçilen özellik grupları: `base` + `shots` + `goals_form` + `market` (12 özellik). Topluluk ağırlıkları 0.15 XGBoost / 0.15 LogReg / 0.70 Poisson, T = 0.92846, Dixon-Coles ρ = −0.02997. Önceki modelde ağırlıklar 0.45 / 0.25 / 0.30'du; oyuncu değerleri gidince ağırlık Poisson skor modeline kaydı.
+
+### Otomasyon iki aydır çalışıyor ve sonuç iyileşti
+
+Toplam 14 çalıştırma kaydı var; bir kısmı kurulum sırasındaki elle testlerim. Zamanlanmış çalıştırmaların hepsi tamamlandı. Tek `HATA` kaydı 21.09'daki ilk testime ait ve aynı gün düzeltildi. Üç yeniden eğitim yapıldı: 21.09 (elle test), 19.10 ve 16.11 (otomatik). Üçü de kalite kapısını geçti, eski modeller `models/arsiv/` altında.
+
+Canlı performans, modelin eğitimden **sonra** oynanan maçlardaki gerçek başarısı. Bahis piyasasıyla farkı giderek kapandı:
+
+| Tarih | Maç | Model log-loss | Piyasa farkı |
+|---|---|---|---|
+| 28.09 | 160 | 1.0217 | +0.042 |
+| 12.10 | 166 | 1.0248 | +0.047 |
+| 02.11 | 405 | 0.9568 | +0.007 |
+| 09.11 | 571 | 0.9390 | +0.007 |
+| 16.11 | 625 | 0.9483 | **+0.005** |
+| 28.11 | 141 | 0.9716 | +0.021 |
+
+**Dikkat:** bu satırların hepsi oyuncu verili modele ait ve çoğu, oyuncu verisi hâlâ canlıyken ölçüldü. 29.11'deki model değişikliğinden sonra canlı performans penceresi sıfırlandı; yeni modelin ilk canlı ölçümü 24.11.2026 sonrası maçlarla gelecek. Eski satırlarla yeni satırlar doğrudan karşılaştırılmamalı.
+
+Geçmişin tamamı: `reports/guncelleme_gecmisi.csv` ve `models/canli_performans.csv`.
+
+## Oyuncu verisi çöktü — 29.11.2026'da ne yapıldı ve neden
+
+Transfermarkt veri setinin güncellemesi Temmuz 2026'da durdu; oyuncu kadro kayıtları **28.06.2026**'da donuk.
+
+**Önceki devirde bu madde yanlış tarihlenmişti.** "28.06.2026 + 200 gün = 14.01.2027'de tüm takımlar için NaN olacak" yazıyordu. Kod öyle çalışmıyor: `features.py`'daki `PLAYER_STATE_MAX_GAP_DAYS = 200` kuralı **her kulübün kendi son maçından** sayılıyor, veri setinin genel son tarihinden değil. Yani tek bir tarih yok, kulüp kulüp kayan bir eşik var:
+
+| Kulüp | Son TM maçı | Oyuncu özelliği NaN'a düştü |
+|---|---|---|
+| Bayern Munich | 16.05.2026 | 02.12.2026 |
+| PSG, Galatasaray | 17.05.2026 | 03.12.2026 |
+| Barcelona, Real Madrid, Inter | 23.05.2026 | 09.12.2026 |
+| Arsenal, Liverpool, Man City, Man Utd | 24.05.2026 | 10.12.2026 |
+
+Simülasyondaki 107 takım için: 29.11'de 51 takım zaten NaN, 10.12'de 91, 31.12'de hepsi. 14.01.2027 yalnızca haziranda ön eleme oynamış son 48 kulübün tarihiydi.
+
+**Asıl sorun bilgi kaybı değil, çarpıtmaydı.** Kulüpler farklı tarihlerde düştüğü için arada asimetrik bir pencere var: bir takımın değeri var, rakibinin yok. Model bunu "rakip zayıf" diye okuyor. Ölçüldü (aşağıda) ve tek maç örneğinde Bayern–Barcelona'da `home_win` aynı Elo ile 0.599 → 0.498 → 0.620 oynuyordu; tek değişen tarihti.
+
+### Ölçüm (29.11.2026, 4 CV sezonu, 28.010 doğrulama maçı)
+
+Aynı katmanlar, aynı satırlar. Eğitim verisine dokunulmadı; yalnızca doğrulama satırlarındaki oyuncu kolonları boşaltıldı:
+
+| Rejim | Ölçüt | Log-loss (tüm) | Log-loss (UEFA) |
+|---|---|---|---|
+| Oyuncu verili model, gerçek değerler | 0.95893 | 0.98170 | 0.93616 |
+| Oyuncu verili model, iki taraf da NaN | 0.96178 | 0.98358 | 0.93998 |
+| Oyuncu verili model, yalnız ev sahibi NaN | 0.96266 | 0.98496 | 0.94035 |
+| Oyuncu verili model, yalnız deplasman NaN | 0.96200 | 0.98380 | 0.94019 |
+| **Oyuncu verisiz eğitilmiş model** | **0.96081** | 0.98271 | 0.93892 |
+
+Okunuşu:
+- Veriyi kaybetmenin bedeli **0.0029**. Kaçınılmaz kısım bu.
+- Yeniden eğitmek bunun **üçte birini geri alıyor** (0.00097). Asimetrik pencerede kazanç daha büyük (~0.002).
+- Asimetrik rejim, her iki tarafın da NaN olduğu rejimden **daha kötü** — yani 29.11–31.12 arası en kötü dönem.
+- 28 bin maçta ortalama sapma: ev sahibinin verisi bittiğinde ortalama `home_win` 0.4526 → 0.4473, `away_win` 0.3112 → 0.3202. Küçük ama sistematik ve hep aynı yönde.
+
+Oyuncu verisiz model uçurumdan hiç etkilenmiyor: aynı maç 29.11 / 04.12 / 11.12 / 20.12 / 20.01 tarihlerinde `home_win` = 0.556 veriyor, düz.
+
+### Bedeli: UEFA maçları
+
+Dürüst olmak gerekirse kayıp UEFA'da duruyor — projenin en güçlü olduğu yerde. Aynı test maçlarında (n birebir aynı):
+
+| Alt küme | n | Oyuncu verili | Oyuncu verisiz | Fark |
+|---|---|---|---|---|
+| UEFA tümü | 927 | 0.9505 | 0.9551 | +0.0046 kötü |
+| UEFA ana turnuva | 528 | 0.9349 | 0.9406 | +0.0057 kötü |
+
+İç ligde ise yeni model bir tık daha iyi (test log-loss 0.9967 → 0.9958, piyasa farkı +0.0177 → +0.0176) ve kalibrasyon düzeldi (test ECE 0.0192 → 0.0171, UEFA 0.0212 → 0.0169). Not: iç lig test setleri birebir aynı değil (yeni modelin testi 141 maç daha uzun), UEFA alt kümeleri aynı.
+
+**Bu 0.0057'yi geri almanın tek yolu canlı oyuncu/kadro verisi.** Aşağıdaki açık işlerin 2. maddesi.
+
+### Otomasyon artık bunu geri almıyor
+
+`src/weekly_update.py` içine `EXCLUDED_FEATURE_GROUPS` sabiti eklendi: `lines`, `xi_value`, `squad_value`, `production`, `experience`, `continuity`. Yeniden eğitim bunları `--exclude-groups` ile çıkarıyor.
+
+Bu gerekliydi: özellik adaylarını eleyen `candidate_groups`, bir kolonu yalnızca **eğitim döneminde** (2014–2025) boşsa atıyor; oyuncu özellikleri o dönemde dolu. Yani 27.12'deki otomatik yeniden eğitim bu sabit olmasa `lines`'ı yine seçer ve üretimde yine NaN beslerdi. Sorun her yeniden eğitimde yeniden üretilirdi.
+
+**Canlı bir oyuncu/kadro kaynağı eklenirse:** `EXCLUDED_FEATURE_GROUPS` listesini boşalt ve modeli yeniden eğit.
+
+## Bulgu: haftalık görev saati erken — ve bir saat daha erkene kaydı
+
+23.11 pazartesi çalıştırmasında veri yalnızca 16.11'e kadardı; 21–22 Kasım hafta sonu maçları eksikti. football-data dosyaları pazartesi sabahı henüz güncellenmemiş oluyor.
+
+Üstüne: görev artık 10:00'da değil. `NextRunTime` **30.11.2026 09:00**. Tetikleyici 09:00'ı `-05:00` ofsetiyle tutuyor, yaz saati bitince duvar saati bir saat geriye kaymış (23.11 çalıştırması 10:00'daydı). README'de hâlâ "pazartesi 10:00" yazıyordu, düzeltildi.
+
+**Öneri:** görevi salı ya da çarşambaya almak, veya haftada iki kez çalıştırmak. Tek komutla değiştirilebilir, henüz yapılmadı — karar bekliyor.
+
+## Bulgu: simülasyon takım adlarını değiştirince tablo üretilemiyor
+
+29.11'de tahmin tablosu ilk denemede yazılmadı: simülasyon `S.Bratislava` adını `S. Bratislava` (boşluklu) ve `Shakhtar Donetsk` adını `Shakhtar` yapmış. Eşleştirme dosyası `sim_name` ile anahtarlandığı için elle doğrulanmış Slovan Bratislava eşleştirmesi düşüp `unresolved` olmuştu. Aynı anahtar (`tm:540`) yeni ada taşındı; `Shakhtar` kendiliğinden eşleşti.
+
+Bunu bilerek bekle: **simülasyon bir takımı yeniden adlandırdığında haftalık görev `HATA` ile biter** (tablo hiç yazılmaz). Çözümü `data/sim_team_mapping.csv`'de ilgili satıra `key` girmek.
+
+## Açık işler (öncelik sırasıyla)
+
+1. **Görev saatini değiştir** (yukarıdaki bulgu). Küçük ve geri alınabilir. Komut aşağıda.
+2. **API-Football anahtarı** — artık en değerli iş. Sakatlık ve kesin kadro verisi hem piyasayla kalan farkı (+0.0176) kapatır hem de yukarıda ölçülen UEFA kaybını (0.0057) geri almanın tek yolu. Ücretsiz plan günde 100 istek; hesabı senin açman gerekiyor, entegrasyonu ben yaparım. `load_injuries_and_suspensions` yer tutucusu hazır (`src/data_collection.py:506`).
+3. **Simülasyon entegrasyonu** — ayrı oturumda, simülasyon projesinin klasöründe. Rehber: `ENTEGRASYON.md`. Dikkat: artık modelde oyuncu özelliği olmadığı için README'de anlatılan "simülasyon kendi kadrosundan hat değerlerini `overrides` ile verebilir" yolu **kapalı**. Simülasyonun kendi kadro verisi varsa, oyuncu özellikli modeli geri getirip `overrides` ile taze beslemek UEFA kaybını geri kazandırır; bu, iki modeli birlikte tutmak anlamına gelir ve henüz karar verilmedi.
+4. **Commit** — 18 dosya commit edilmemiş durumda. Son commit 19.10.2026.
+
+## Komutlar
+
+```bash
+run_weekly.bat                     # haftalık güncellemeyi elle çalıştır (~2 dk)
+run_weekly.bat --force-retrain      # modeli şimdi yeniden eğit (~1 saat)
+python -m src.weekly_update --skip-download   # indirmeden, sadece yenile
+python -m src.train                 # tam eğitim, elle (çıktılar models/ altına)
+python -m src.export_predictions --teams-dir "<simülasyon>/API/data" --date YYYY-MM-DD
+```
+
+Oyuncu verisiz model şu komutla eğitildi (haftalık görev artık bunu kendisi yapıyor):
+
+```bash
+python -m src.train --refit-all --output-dir models/aday_oyuncusuz \
+  --exclude-groups lines,xi_value,squad_value,production,experience,continuity
+```
+
+Görev saatini değiştirmek için (örnek: salı 12:00):
+
+```powershell
+Set-ScheduledTask -TaskName "futbol-ml-modeli haftalik guncelleme" -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Tuesday -At 12:00)
+```
+
+## Nerede ne var
+
+```
+src/data_collection.py   veri indirme ve yükleme
+src/features.py          takım kimliği, Elo, piyasa Elo'su, form, şut payı, oyuncu gücü
+src/train.py             çapraz doğrulama, özellik seçimi, eğitim, feature_schema.md üretimi
+                         (--exclude-groups ile bir özellik grubunu modelin dışında bırakabilir)
+src/predict.py           MatchPredictor: predict, predict_score, predict_many
+src/export_predictions.py simülasyon tablosu
+src/weekly_update.py     haftalık otomasyon (EXCLUDED_FEATURE_GROUPS burada)
+exports/                 tahmin tabloları + sim_score_sampler.py (simülasyon tarafı kod)
+models/                  üretim modeli, metrikler, arşiv, canlı performans
+models/aday_oyuncusuz/   29.11'de eğitilen modelin eğitim klasörü (üretime kopyalandı)
+reports/                 haftalik_rapor.md (son çalıştırma), guncelleme_gecmisi.csv
+logs/                    çalıştırma ve eğitim logları (aday_oyuncusuz_egitim.log dahil)
+feature_schema.md        modelin girdi/çıktı sözleşmesi (otomatik üretilir, elle düzenlenmez)
+```
+
+Veri klasörü 229 MB, depoya dahil değil; silinirse `python -m src.data_collection` ile yeniden iner.
+
+## Yeni oturuma başlarken
+
+Yeni oturumda şunu yazman yeterli:
+
+> `MyModel` klasöründeki futbol tahmin modeli projesinde çalışıyoruz. `DEVAM.md` dosyasını oku, sonra şunu yapmak istiyorum: ...
+
+Dikkat edilecek iki kural:
+- `feature_schema.md` elle düzenlenmez; `src/train.py` üretir. Model ile şema birlikte taşınır, ikisi aynı sözleşme hash'ini taşır.
+- Özellik tanımları değişirse model yeniden eğitilmeli; `predict.py` uyumsuzlukta açık hata verir.

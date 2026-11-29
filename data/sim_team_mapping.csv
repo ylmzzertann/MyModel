@@ -73,8 +73,8 @@ uel,Genk,BEL,tm:1184,KRC Genk,BEL,auto_exact
 uel,Brann,NOR,tm:1100,Sportsklubben Brann,NOR,auto_exact
 uecl,Fiorentina,ITA,tm:430,ACF Fiorentina,ITA,auto_exact
 uecl,AZ Alkmaar,NED,tm:1090,AZ Alkmaar,NED,auto_exact
-uecl,Shakhtar Donetsk,UKR,tm:660,FC Shakhtar Donetsk,UKR,auto_normalized
-uecl,S.Bratislava,SVK,tm:540,Slovan Bratislava,,manual_verified
+uecl,Shakhtar,UKR,tm:660,FC Shakhtar Donetsk,UKR,auto_prefix
+uecl,S. Bratislava,SVK,tm:540,Slovan Bratislava,,manual_verified
 uecl,Rapid Wien,AUT,tm:170,Rapid Vienna,AUT,manual_verified
 uecl,Legia Varşova,POL,tm:255,Legia Warszawa,POL,manual_verified
 uecl,Sparta Prag,CZE,tm:197,AC Sparta Prague,CZE,auto_country_prefix

@@ -22,7 +22,8 @@ Adımlar
      - yeni sezon başladı (modelin test sezonu artık "son tamamlanmış sezon" değil),
      - canlı performans bozuldu (>= MIN_LIVE_MATCHES maçta piyasaya göre fark, testteki farktan
        LIVE_GAP_TOLERANCE'tan fazla).
-   Eğitim models/staging/ klasöründe yapılır (--refit-all). Kalite kapısı geçilirse mevcut model
+   Eğitim models/staging/ klasöründe yapılır (--refit-all, EXCLUDED_FEATURE_GROUPS varsa
+   --exclude-groups ile). Kalite kapısı geçilirse mevcut model
    models/arsiv/<zaman>/ klasörüne kopyalanır ve yeni model üretime alınır; geçilmezse mevcut model kalır.
 6. Simülasyon tablosu: exports/sim_predictions_<bugün>.json + exports/sim_predictions_latest.json
 7. Rapor: reports/haftalik_rapor.md (son çalıştırma), reports/guncelleme_gecmisi.csv,
@@ -67,6 +68,14 @@ REPORT_PATH = REPORTS_DIR / "haftalik_rapor.md"
 # Simülasyonun takım listelerinin bulunduğu klasör (SIM_TEAMS_DIR ortam değişkeniyle değiştirilebilir)
 DEFAULT_SIM_TEAMS_DIR = Path(os.environ.get(
     "SIM_TEAMS_DIR", r"C:\Users\ertan\OneDrive\Desktop\Champions League Simulator\API\data"))
+
+# Veri kaynağı kurumuş özellik grupları: yeniden eğitimde modelin dışında tutulur.
+# Transfermarkt veri setinin güncellemesi Temmuz 2026'da durdu; oyuncu durumu 28.06.2026'da donuk.
+# features.PLAYER_STATE_MAX_GAP_DAYS kuralı gereği bu özellikler kulüp kulüp NaN'a düştü (büyük
+# kulüpler 2-10 Aralık 2026). Eğitim verisinde (2014-2025) henüz dolu oldukları için özellik seçimi
+# onları yine seçer ve model üretimde NaN beslenir; o yüzden açıkça çıkarılıyorlar.
+# CANLI BİR OYUNCU / KADRO KAYNAĞI EKLENİRSE: bu liste boşaltılıp model yeniden eğitilmeli.
+EXCLUDED_FEATURE_GROUPS = ["lines", "xi_value", "squad_value", "production", "experience", "continuity"]
 
 RETRAIN_EVERY_DAYS = 28
 MIN_LIVE_MATCHES = 300
@@ -185,8 +194,10 @@ def retrain_and_promote(report: dict) -> bool:
     train_log = LOGS_DIR / f"egitim_{datetime.now():%Y-%m-%d_%H%M}.log"
     log.info("Yeniden eğitim başlıyor (staging: %s, log: %s)...", STAGING_DIR, train_log)
     with open(train_log, "w", encoding="utf-8") as fh:
-        proc = subprocess.run([sys.executable, "-m", "src.train", "--refit-all", "--output-dir", str(STAGING_DIR)],
-                              cwd=ROOT, stdout=fh, stderr=subprocess.STDOUT,
+        cmd = [sys.executable, "-m", "src.train", "--refit-all", "--output-dir", str(STAGING_DIR)]
+        if EXCLUDED_FEATURE_GROUPS:
+            cmd += ["--exclude-groups", ",".join(EXCLUDED_FEATURE_GROUPS)]
+        proc = subprocess.run(cmd, cwd=ROOT, stdout=fh, stderr=subprocess.STDOUT,
                               env={**os.environ, "PYTHONIOENCODING": "utf-8"})
     if proc.returncode != 0:
         report["retrain"]["result"] = f"EĞİTİM BAŞARISIZ (kod {proc.returncode}); log: {train_log.name}"
