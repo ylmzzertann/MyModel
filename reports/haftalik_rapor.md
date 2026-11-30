@@ -1,4 +1,4 @@
-# Haftalık güncelleme raporu — 2026-11-28 13:04
+# Haftalık güncelleme raporu — 2026-11-30 10:57
 
 **Durum:** TAMAMLANDI (uyarılarla)
 
@@ -6,18 +6,17 @@
 
 - football-data: 333 dosya hazır
 - transfermarkt: 6 dosya hazır
-- Kaynakların son maç tarihleri: {'football-data': '2026-11-25', 'transfermarkt': '2026-05-24'}
+- Kaynakların son maç tarihleri: {'football-data': '2026-11-29', 'transfermarkt': '2026-05-24'}
 
 ## Model
 
-- Eğitim zamanı: 2026-11-16 15:08:47
-- Eğitim verisinin son maçı: 2026-11-09
+- Eğitim zamanı: 2026-11-29 09:26:21
+- Eğitim verisinin son maçı: 2026-11-24
 
 ## Canlı performans (eğitimden sonra oynanan maçlar)
 
-- Dönem: 2026-11-09 sonrası → 2026-11-24, 141 maç
-- Log-loss 0.9716, Brier 0.5731, accuracy 0.518
-- Kapanış oranlarıyla kıyas (141 maç): model 0.9716, piyasa 0.9504, fark +0.0212
+- Dönem: 2026-11-24 sonrası → 2026-11-29, 90 maç
+- Log-loss 1.0498, Brier 0.6339, accuracy 0.467
 - Not: 300 maçtan az; değerler henüz gürültülü.
 
 ## Yeniden eğitim
@@ -27,7 +26,7 @@
 
 ## Simülasyon tablosu
 
-- sim_predictions_2026-11-28.json + sim_predictions_latest.json (11130 tahmin, referans tarih 2026-11-28)
+- sim_predictions_2026-11-30.json + sim_predictions_latest.json (30495 tahmin, referans tarih 2026-11-30)
 
 ## Uyarılar
 
