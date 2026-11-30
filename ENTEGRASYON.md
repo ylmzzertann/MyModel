@@ -6,9 +6,9 @@ Bu dosya, modeli simülasyon projesine bağlayacak **ayrı oturum** için hazır
 
 | Dosya | Ne işe yarar |
 |---|---|
-| `exports/sim_predictions_latest.json` (~0.9 MB) | **Simülasyonun okuması gereken dosya.** Her pazartesi otomatik yenilenir (bkz. README "Haftalık otomatik güncelleme"). 3 turnuvada tüm ev/deplasman eşleşmeleri × 3 maç türü. Tarihli kopyalar: `sim_predictions_<tarih>.json`. |
+| `exports/sim_predictions_latest.json` (~2,4 MB) | **Simülasyonun okuması gereken dosya.** Her pazartesi otomatik yenilenir (bkz. README "Haftalık otomatik güncelleme"). Kataloğun **bütün** ev/deplasman eşleşmeleri × 3 maç türü — yarışmalar arası eşleşmeler dahil (30.11.2026'dan beri; gerekçe: `src/export_predictions.build_fixtures`). Tarihli kopyalar: `sim_predictions_<tarih>.json`. |
 | `exports/sim_score_sampler.py` | Tablodan skor matrisi kurup skor örnekleyen referans kod. Yalnızca standart kütüphane kullanır; simülasyona yeni bağımlılık eklemez. |
-| `data/sim_team_mapping.csv` | Simülasyon takım adı → model kulübü eşleştirmesi (99 ad; 15'i elle doğrulandı, kalanlar tek tek gözden geçirildi) |
+| `data/sim_team_mapping.csv` | Simülasyon takım adı → model kulübü eşleştirmesi (108 satır / 97 kulüp — on bir kulüp iki yarışmada listeli; 15'i elle doğrulandı, kalanlar tek tek gözden geçirildi) |
 
 Tablo, simülasyonun **kendi takım adlarıyla** anahtarlanır. Simülasyon tarafında ad eşleştirmesi gerekmez.
 
@@ -30,6 +30,10 @@ Tablo, simülasyonun **kendi takım adlarıyla** anahtarlanır. Simülasyon tara
 ```
 
 - `p`: [ev sahibi kazanır, beraberlik, deplasman kazanır]. Bu, topluluk modelinin nihai olasılığıdır.
+- **Yarışma anahtarı** "bu maç o turnuvada oynanır" demez, "ev sahibi o turnuvada listeli" der: deplasman
+  tarafı kataloğun tamamıdır. Tahmin yarışmaya bağlı değil (özellikler arasında yarışma kimliği yok,
+  yalnızca `is_uefa` / `is_knockout` / `neutral`), bu yüzden iki yarışmada birden listeli bir kulübün
+  eşleşmeleri iki anahtar altında da aynı değeri taşır — hangisinden okunduğu fark etmez.
 - `lambda`: [ev, deplasman] beklenen gol sayısı (90 dakika).
 - **Maç türünü seç:**
   - `league`: lig aşaması maçları.
@@ -64,7 +68,10 @@ et_home, et_away = sample_extra_time(entry)                 # uzatma (yaklaşık
 - **Tabloda olmayan takımlar:** Aşağıdaki durumlarda `get_entry` `KeyError` verir; mevcut formüle geri dönülmeli.
   - Kullanıcının eklediği özel kulüpler.
   - Takım listesi değişince eklenen takımlar.
-  - Son 400 günde veri setinde maçı olmayan, bu yüzden Elo'su hesaplanamayan takımlar. Bunlar `meta.teams_without_prediction` listesinde görünür; 21.09.2026 itibarıyla yalnızca `ucl:Sabah`.
+  - Son 400 günde veri setinde maçı olmayan, bu yüzden Elo'su hesaplanamayan takımlar. Bunlar `meta.teams_without_prediction` listesinde görünür; 30.11.2026 itibarıyla yalnızca `ucl:Sabah` — yani 9312 sıralı çiftin 9120'si (%97,9) tabloda, eksik 192'sinin hepsi Sabah'ın eşleşmeleri.
+  - **Yarışmalar arası eşleşmeler artık eksik DEĞİL** (30.11.2026). Daha önce tablo yalnızca yarışma içi
+    eşleşmeleri taşıyordu ve simülasyonun maç simülatörü iki kulübü katalogdan seçtirdiği için
+    eşleşmelerin %61'i formüle düşüyordu.
 - **Dosya güncellemesi:** `sim_predictions_latest.json` her hafta atomik olarak (önce geçici dosyaya yazılıp) değiştirilir; yarım yazılmış dosya okunmaz. Simülasyon, dosyanın değiştirilme zamanına bakarak tabloyu yeniden yükleyebilir.
 - **Takım listesi değişince:** bu projede tabloyu yeniden üret:
   ```bash

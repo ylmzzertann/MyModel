@@ -243,7 +243,7 @@ predictor.features_for("Galatasaray", "Bayern Munich", "2026-10-21")  # modelin 
   ```bash
   python -m src.export_predictions --teams-dir "<simülasyon>/API/data" --date 2026-09-14
   ```
-  Simülasyonun takım listelerindeki her turnuva için tüm ev/deplasman eşleşmelerinin G/B/M olasılıklarını ve beklenen gollerini `exports/sim_predictions_<tarih>.json` dosyasına yazar. Üç maç türü var: lig, eleme, final.
+  Simülasyonun takım listelerindeki her turnuvanın takımları ile kataloğun tamamı arasındaki bütün ev/deplasman eşleşmelerinin G/B/M olasılıklarını ve beklenen gollerini `exports/sim_predictions_<tarih>.json` dosyasına yazar (yarışmalar arası eşleşmeler dahil — simülasyonun maç simülatörü iki kulübü katalogdan seçtiriyor; gerekçe `build_fixtures` içinde). Üç maç türü var: lig, eleme, final.
 - **Takım eşleştirmesi:** `data/sim_team_mapping.csv` dosyasında tutulur. Eşlenemeyen takım olursa tablo yazılmaz.
 - **Entegrasyon adımları:** [ENTEGRASYON.md](ENTEGRASYON.md). Skor örnekleme referans kodu `exports/sim_score_sampler.py` dosyasında.
 

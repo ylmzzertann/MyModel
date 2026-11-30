@@ -4,8 +4,8 @@ Simülasyon için tahmin tablosu dışa aktarımı.
     python -m src.export_predictions --teams-dir "C:/.../Champions League Simulator/API/data" --date 2026-09-14
 
 Simülasyonun takım listelerini ({turnuva}/{turnuva}_teams.json, "Pot" -> [{name, country}]) okur, her takımı
-modelin kanonik kulüp anahtarına eşler ve her turnuvada tüm ev/deplasman eşleşmeleri için üç maç türünde
-tahmin üretir:
+modelin kanonik kulüp anahtarına eşler ve her turnuvanın takımları ile KATALOĞUN TAMAMI arasındaki bütün
+ev/deplasman eşleşmeleri için üç maç türünde tahmin üretir (gerekçe: build_fixtures):
     league   : lig aşaması              (is_uefa=1, is_knockout=0, neutral=0)
     knockout : eleme turu maçı          (is_uefa=1, is_knockout=1, neutral=0)
     final    : tek maçlık final         (is_uefa=1, is_knockout=1, neutral=1)
@@ -122,12 +122,53 @@ def build_mapping(teams: pd.DataFrame, identity: ft.TeamIdentity) -> tuple[pd.Da
 # Dışa aktarım
 # =============================================================================
 
+def catalogue_teams(mapping: pd.DataFrame) -> list[tuple[str, str]]:
+    """Simülasyonun kataloğundaki her kulüp BİR KEZ: (sim_name, key).
+
+    Eşleştirme dosyası kulübü her yarışma için bir satır tutuyor (108 satır,
+    97 kulüp): on bir kulüp iki yarışmada birden listeli. Aynı kulübün anahtarı
+    iki satırda da aynı olmalı — olmazsa aynı ada iki farklı model kulübü
+    karşılık geliyor demektir ve tabloyu üretmek, yanlış kulübün maçını yazmak
+    olurdu. O yüzden sessizce birini seçmek yerine tablo YAZILMIYOR.
+    """
+    per_name = mapping.groupby("sim_name")["key"].nunique()
+    conflicting = sorted(per_name[per_name > 1].index)
+    if conflicting:
+        raise ExportError("Aynı kulüp yarışmalara göre farklı anahtar taşıyor, tablo üretilmedi: "
+                          + ", ".join(conflicting))
+    unique = mapping.drop_duplicates(subset="sim_name", keep="first")
+    return list(zip(unique["sim_name"], unique["key"]))
+
+
 def build_fixtures(mapping: pd.DataFrame, when: pd.Timestamp) -> pd.DataFrame:
+    """Her yarışmanın takımları × kataloğun tamamı, üç maç türü için.
+
+    DEPLASMAN TARAFI NEDEN BÜTÜN KATALOG, yalnızca aynı yarışmanın takımları
+    değil: simülasyonun maç simülatörü iki kulübü KATALOGDAN seçtiriyor,
+    yarışma seçtirmiyor (orada `clubs.selectable`). Yani Galatasaray-Fiorentina
+    gibi yarışmalar arası bir eşleşme de sorulabiliyor. Yarışma içi
+    eşleşmelerle sınırlı tablo 9312 sıralı çiftin yalnızca 3648'ini taşıyordu
+    (%39) ve simülasyon kalanları kendi Poisson formülüyle oynatmak zorunda
+    kalıyordu — 2026-11-30'da düzeltildi.
+
+    TAHMİN YARIŞMAYA BAĞLI DEĞİL: modelin özellikleri arasında yarışma kimliği
+    yok, yalnızca is_uefa / is_knockout / neutral var. Bu yüzden iki yarışmada
+    birden listeli bir kulübün ev sahibi eşleşmeleri iki kez hesaplanıyor ve
+    aynı sonucu veriyor. Tekrar bilerek kabul edildi: dosya biçimi
+    (predictions[yarışma][ev][deplasman][tür]) ve ENTEGRASYON.md'deki
+    `get_entry` imzası bozulmasın. Maliyeti saniyenin altında (bkz. README,
+    "Haftalık güncelleme" adım tablosu).
+
+    Böylece `predictions["ucl"]` içinde UCL'de olmayan bir deplasman takımı da
+    görünüyor; yarışma anahtarı artık "bu maç o turnuvada oynanır" demiyor,
+    "ev sahibi o turnuvada listeli" diyor. Tahmin yarışmadan bağımsız olduğu
+    için bu bir çelişki değil.
+    """
+    opponents = catalogue_teams(mapping)
     rows = []
     for comp, grp in mapping.groupby("competition", sort=False):
-        teams = list(zip(grp["sim_name"], grp["key"]))
-        for (h_name, h_key) in teams:
-            for (a_name, a_key) in teams:
+        for (h_name, h_key) in zip(grp["sim_name"], grp["key"]):
+            for (a_name, a_key) in opponents:
                 if h_name == a_name:
                     continue
                 for stage, flags in STAGES.items():

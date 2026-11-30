@@ -1,6 +1,6 @@
 # DEVAM — yeni oturum için durum devri
 
-**Son güncelleme: 29.11.2026.** Yeni bir oturuma başlarken ilk bu dosyayı oku. Projenin ne olduğu ve nasıl çalıştığı [README.md](README.md), simülasyona bağlama rehberi [ENTEGRASYON.md](ENTEGRASYON.md) dosyasında.
+**Son güncelleme: 30.11.2026.** Yeni bir oturuma başlarken ilk bu dosyayı oku. Projenin ne olduğu ve nasıl çalıştığı [README.md](README.md), simülasyona bağlama rehberi [ENTEGRASYON.md](ENTEGRASYON.md) dosyasında.
 
 ## Tek paragrafta proje
 
@@ -17,7 +17,7 @@ Avrupa futbolu maç sonucu tahmin modeli. 27 ligin 2008'den bugüne maçları (f
 | Önceki model | `models/arsiv/2026-11-29_0430/` (16.11 tarihli, oyuncu verili, 18 özellik) |
 | Maç verisi | 25.11.2026'ya kadar güncel; eğitim verisinin son maçı 24.11.2026 |
 | Oyuncu verisi | **Kullanılmıyor** (kaynak 28.06.2026'da donmuş) |
-| Simülasyon tablosu | `exports/sim_predictions_latest.json`, referans tarih 29.11.2026, 11.130 tahmin |
+| Simülasyon tablosu | `exports/sim_predictions_latest.json`, referans tarih 30.11.2026, **30.495 tahmin** (2,4 MB) — 30.11'de kataloğun tamamına açıldı, aşağı bak |
 | Haftalık görev | Kurulu ve çalışıyor. Sonraki çalışma: **30.11.2026 09:00** |
 | Model kalitesi | CV ölçütü 0.96081 · test log-loss 0.9919 (tüm maçlar), 0.9551 (UEFA) |
 
@@ -41,6 +41,21 @@ Canlı performans, modelin eğitimden **sonra** oynanan maçlardaki gerçek baş
 **Dikkat:** bu satırların hepsi oyuncu verili modele ait ve çoğu, oyuncu verisi hâlâ canlıyken ölçüldü. 29.11'deki model değişikliğinden sonra canlı performans penceresi sıfırlandı; yeni modelin ilk canlı ölçümü 24.11.2026 sonrası maçlarla gelecek. Eski satırlarla yeni satırlar doğrudan karşılaştırılmamalı.
 
 Geçmişin tamamı: `reports/guncelleme_gecmisi.csv` ve `models/canli_performans.csv`.
+
+## Tablo kataloğun tamamına açıldı — 30.11.2026
+
+`build_fixtures` eşleşmeleri `mapping.groupby("competition")` ile üretiyordu: yalnızca yarışma İÇİ
+eşleşmeler, 36×35×3 yarışma = 11.130 tahmin. Simülasyonun maç simülatörü ise iki kulübü **katalogdan**
+seçtiriyor (97 kulüp, 9312 sıralı çift), yani Galatasaray–Fiorentina gibi yarışmalar arası bir eşleşme de
+sorulabiliyor — ve bunların %61'i tabloda yoktu, simülasyon onları kendi Poisson formülüyle oynatıyordu.
+
+Artık deplasman tarafı kataloğun tamamı: **30.495 tahmin, çiftlerin %97,9'u.** Eksik kalan 192 çiftin
+hepsi `Sabah`'ın eşleşmeleri (Elo'su yok, zaten tabloya yazılmıyor).
+
+Değişiklik yalnızca EKLİYOR: aynı referans tarihiyle (29.11) üretilen eski ve yeni tablo karşılaştırıldı —
+11.130 girişin hiçbiri kaybolmadı, hiçbirinin değeri değişmedi. Maliyeti saniyenin altında; dosya biçimi
+(`predictions[yarışma][ev][deplasman][tür]`) ve `get_entry` imzası aynı kaldı. Yarışma anahtarının anlamı
+değişti, bu ENTEGRASYON.md'de yazılı: artık "ev sahibi o turnuvada listeli" demek.
 
 ## Oyuncu verisi çöktü — 29.11.2026'da ne yapıldı ve neden
 
@@ -106,7 +121,9 @@ Bu gerekliydi: özellik adaylarını eleyen `candidate_groups`, bir kolonu yaln�
 
 Üstüne: görev artık 10:00'da değil. `NextRunTime` **30.11.2026 09:00**. Tetikleyici 09:00'ı `-05:00` ofsetiyle tutuyor, yaz saati bitince duvar saati bir saat geriye kaymış (23.11 çalıştırması 10:00'daydı). README'de hâlâ "pazartesi 10:00" yazıyordu, düzeltildi.
 
-**Öneri:** görevi salı ya da çarşambaya almak, veya haftada iki kez çalıştırmak. Tek komutla değiştirilebilir, henüz yapılmadı — karar bekliyor.
+**Öneri:** görevi salı ya da çarşambaya almak, veya haftada iki kez çalıştırmak. 29.11'de soruldu, **şimdilik değiştirilmedi**; gerekçe hâlâ geçerli, istenirse tek komutla değişir (komut aşağıda).
+
+**Not — "son çalışma sonucu 2" hata değil.** Görev Zamanlayıcı'da bunu görürsen panik yok: `weekly_update` tasarım gereği uyarıyla tamamlandığında `2`, hatada `1`, temiz tamamlandığında `0` döner (`src/weekly_update.py:374`). Her hafta `ucl:Sabah` uyarısı düştüğü için sonuç pratikte her zaman 2. Gerçek başarısızlık `1`'dir ve raporda `HATA` yazar.
 
 ## Bulgu: simülasyon takım adlarını değiştirince tablo üretilemiyor
 
@@ -116,10 +133,15 @@ Bunu bilerek bekle: **simülasyon bir takımı yeniden adlandırdığında hafta
 
 ## Açık işler (öncelik sırasıyla)
 
-1. **Görev saatini değiştir** (yukarıdaki bulgu). Küçük ve geri alınabilir. Komut aşağıda.
-2. **API-Football anahtarı** — artık en değerli iş. Sakatlık ve kesin kadro verisi hem piyasayla kalan farkı (+0.0176) kapatır hem de yukarıda ölçülen UEFA kaybını (0.0057) geri almanın tek yolu. Ücretsiz plan günde 100 istek; hesabı senin açman gerekiyor, entegrasyonu ben yaparım. `load_injuries_and_suspensions` yer tutucusu hazır (`src/data_collection.py:506`).
-3. **Simülasyon entegrasyonu** — ayrı oturumda, simülasyon projesinin klasöründe. Rehber: `ENTEGRASYON.md`. Dikkat: artık modelde oyuncu özelliği olmadığı için README'de anlatılan "simülasyon kendi kadrosundan hat değerlerini `overrides` ile verebilir" yolu **kapalı**. Simülasyonun kendi kadro verisi varsa, oyuncu özellikli modeli geri getirip `overrides` ile taze beslemek UEFA kaybını geri kazandırır; bu, iki modeli birlikte tutmak anlamına gelir ve henüz karar verilmedi.
-4. **Commit** — 18 dosya commit edilmemiş durumda. Son commit 19.10.2026.
+1. **API-Football anahtarı** — en değerli iş. Sakatlık ve kesin kadro verisi hem piyasayla kalan farkı (+0.0176) kapatır hem de yukarıda ölçülen UEFA kaybını (0.0057) geri almanın tek yolu. Ücretsiz plan günde 100 istek; hesabı senin açman gerekiyor, entegrasyonu ben yaparım. `load_injuries_and_suspensions` yer tutucusu hazır (`src/data_collection.py:506`).
+2. **Simülasyon entegrasyonu** — ayrı oturumda, simülasyon projesinin klasöründe. Rehber: `ENTEGRASYON.md`. Dikkat: artık modelde oyuncu özelliği olmadığı için README'de anlatılan "simülasyon kendi kadrosundan hat değerlerini `overrides` ile verebilir" yolu **kapalı**. Simülasyonun kendi kadro verisi varsa, oyuncu özellikli modeli geri getirip `overrides` ile taze beslemek UEFA kaybını geri kazandırır; bu, iki modeli birlikte tutmak anlamına gelir ve henüz karar verilmedi.
+3. **Görev saati** (isteğe bağlı) — yukarıdaki bulgu. 29.11'de soruldu, şimdilik olduğu gibi
+   bırakıldı. Pazartesi 09:00 hâlâ erken; hafta sonu maçlarının eksik gelmesi bekleniyor.
+
+**Kapanan iş — commit.** 29.11'in bütün değişiklikleri commit edildi ve `origin/main`'e gönderildi:
+`5a7aada` "Oyuncu verisiz modeli devreye al", 22 dosya. `models/aday_oyuncusuz/` kasten depoya
+girmedi — içeriği `models/` altındakinin birebir aynısı (şeması proje kökünde), silinebilir.
+`models/arsiv/` ve `logs/` zaten `.gitignore`'da.
 
 ## Komutlar
 
