@@ -37,7 +37,7 @@ Tablo, simülasyonun **kendi takım adlarıyla** anahtarlanır. Simülasyon tara
 - `lambda`: [ev, deplasman] beklenen gol sayısı (90 dakika).
 - **Maç türünü seç:**
   - `league`: lig aşaması maçları.
-  - `knockout`: eleme turu maçları (play-off, son 16, çeyrek, yarı; iki ayaklı turlarda her ayak kendi ev sahibiyle).
+  - `knockout`: eleme turu maçları (play-off, son 16, çeyrek, yarı; iki ayaklı turlarda her ayak kendi ev sahibiyle). **06.12.2026'dan beri kullanılıyor** — o güne kadar simülasyon yalnızca `league` ve `final` okuyordu.
   - `final`: tek maç, tarafsız saha.
 
 ## Skor üretimi
@@ -53,9 +53,26 @@ home_goals, away_goals = sample_score(entry, RHO)           # 90 dakika
 et_home, et_away = sample_extra_time(entry)                 # uzatma (yaklaşık: λ × 30/90)
 ```
 
+**Uzatma (30 dk):** simülasyon `sample_extra_time`'ın tarifini birebir
+uyguluyor (λ×30/90, bağımsız Poisson, `p` ölçeklemesi ve ρ YOK) — gerekçe:
+`p` 90 dakikanın G/B/M'si ve uzatmaya giden maç tanımı gereği 90 dakikayı
+berabere bitirmiş; ρ da 90 dakikalık maçlarla kalibre edildi. `meta.extra_time_hint`
+bunun bir yaklaşıklık olduğunu söylüyor: model uzatma verisiyle eğitilmedi.
+Bu tarif iki projede birden yazılı, yani biri değişirse ikisi ayrışır — önce
+`exports/sim_score_sampler.py` değişmeli. Penaltı tablodan gelmiyor;
+simülasyon kendi mantığını kullanıyor (50/50).
+
 `sample_score`, skor matrisinden örnekler. Bu matrisin ev kazanır / beraberlik / deplasman kazanır toplamları `p` ile birebir aynıdır. Yani çok sayıda simülasyonda sonuç dağılımı model olasılıklarını izler. Doğrulama: 20.000 örnekte %18,5 / %20,2 / %61,3; model %18,6 / %20,0 / %61,4. Penaltılar için simülasyonun mevcut mantığı kullanılabilir.
 
 ## İki entegrasyon seçeneği
+
+> **SEÇİLEN: 1 (tamamen değiştirmek) — 06.12.2026.** Simülasyon tarafında hem
+> maç simülatörü hem de **üç yarışmanın bütün maçları** tabloyu kullanıyor
+> (orada HANDOFF §5.33). Harmanlama yapılmadı: `p` ile tam tutarlılığı
+> kaybetmek, modeli bağlamanın sebebini kaybetmek olurdu. Tablonun taşımadığı
+> eşleşme simülasyonun eski formülüne düşüyor ve her yanıt hangi maçı hangi
+> motorun oynattığını söylüyor. Ölçülen: Şampiyonlar Ligi'nin 144 maçının
+> 136'sı, Avrupa Ligi'nin 114'ü, Konferans Ligi'nin 108 maçının 69'u modelden.
 
 1. **Tamamen değiştirmek.** Skor üretim fonksiyonundaki gol hesaplaması, tablodan `sample_score` ile değiştirilir. En tutarlı seçenek budur: sonuç olasılıkları doğrudan geçmiş veriyle kalibre edilmiş modelden gelir.
 2. **Harmanlamak (kalibrasyon katmanı).** Mevcut formülün beklenen golleri modelinkilerle karıştırılır. Örneğin `λ = α·λ_model + (1-α)·λ_formül`, ardından mevcut Poisson çekimi yapılır.

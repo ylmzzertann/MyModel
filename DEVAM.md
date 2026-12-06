@@ -149,10 +149,32 @@ Eşlenemeyen takım tabloyu durdurur; doğrusu bu, çünkü ad belirsizse yanlı
 
 Satırlar `(yarışma, sim_name)` ile korunduğu için yarışma değiştiren on bir kulübün satırı yeniden otomatik eşleşti. Eski dosyayla karşılaştırıldı: **hiçbir kulübün anahtarı değişmedi** — otomatik eşleşme, elle doğrulanmış anahtarların aynısını buldu. Birebir olmayan 33 satırın hepsi tek tek okundu. Dokuz satır `unresolved` geldi; sekizine elle anahtar yazıldı (her biri modelin kendi listesinden adı ve ülkesiyle doğrulandı: Olympiacos `tm:683`, Union SG `tm:3948`, Omonoia `tm:829`, H.Be'er Sheva `tm:2976`, Crvena zvezda `tm:159`, Borac B.Luka `tm:3900`, STVV `tm:475`, AGF `tm:678`), dokuzuncusu Torreense.
 
+### Tablo artık turnuvaları da oynatıyor
+
+Simülasyon aynı gün Faz 2'yi de aldı (orada HANDOFF §5.33): tablo yalnızca maç
+simülatöründe değil, **üç yarışmanın bütün maçlarında** kullanılıyor. Bu
+projeyi iki yerden ilgilendiriyor:
+
+1. **`knockout` aşaması artık kullanılıyor.** 06.12'ye kadar simülasyon
+   yalnızca `league` ve `final` okuyordu; eleme turlarının tahminleri
+   üretiliyor ama hiç sorulmuyordu. Artık soruluyor, yani o aşamanın
+   özellikleri (`is_knockout=1`) canlı sonuçları etkiliyor.
+2. **Uzatma tarifi iki projede birden yazılı.** Simülasyon
+   `sample_extra_time`'ı birebir uyguluyor (λ×30/90, bağımsız Poisson, `p`
+   ölçeklemesi ve ρ yok). `exports/sim_score_sampler.py` değişirse orası da
+   değişmek zorunda — tarif değiştirilecekse ÖNCE burası.
+
+Ölçülen kapsama (canlı koşu): Şampiyonlar Ligi 144 maçın 136'sı, Avrupa Ligi
+114'ü, Konferans Ligi 108 maçın 69'u modelden. Kalanı eski formülden, çünkü o
+kulüplerin tahmini yok (yukarıdaki 12 kulüp) — yani `teams_without_prediction`
+listesi artık soyut bir eksiklik değil, bir Konferans Ligi tablosunun üçte
+birini öbür motora veren somut bir şey.
+
 **Kapanan iş — commit.** 06.12'nin değişiklikleri commit edildi ve
 `origin/main`'e gönderildi: `7ba418b` "Tabloyu 2026-27 kataloğuyla üret,
 'modelde yok' işaretini ekle", 6 dosya (yeni tarihli tablo dahil). Simülasyon
-tarafındaki karşılığı `19eaf1e`, o da push edildi.
+tarafındaki karşılığı `19eaf1e`, o da push edildi. Faz 2 simülasyon
+deposunda, bu projede kod değişmedi — yalnızca ENTEGRASYON.md ve bu not.
 
 ## Açık işler (öncelik sırasıyla)
 
