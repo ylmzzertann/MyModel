@@ -46,6 +46,9 @@ STAGES = {
 MAPPING_PATH = dc.DATA_DIR / "sim_team_mapping.csv"
 EXPORT_DIR = dc.PROJECT_ROOT / "exports"
 MAPPING_COLUMNS = ["competition", "sim_name", "sim_country", "key", "model_name", "model_country", "method"]
+# Elle yazılan "modelde karşılığı yok" işareti. Gerekçe: build_mapping docstring.
+ABSENT_KEY = "-"
+ABSENT_LABEL = "(modelde yok)"
 
 
 # =============================================================================
@@ -90,6 +93,23 @@ def auto_resolve(name: str, country: str, identity: ft.TeamIdentity) -> tuple[st
 
 
 def build_mapping(teams: pd.DataFrame, identity: ft.TeamIdentity) -> tuple[pd.DataFrame, dict]:
+    """Simülasyon takımı -> model kulübü. Dosyadaki satırlar korunur.
+
+    "BİLMİYORUM" İLE "YOK" AYNI ŞEY DEĞİL. Eşlenemeyen takım tabloyu durdurur,
+    çünkü ad belirsizse yanlış kulübe düşmek sessiz ve en pahalı hata. Ama bazı
+    kulübün model verisinde KARŞILIĞI HİÇ YOK: 06.12.2026'da Avrupa Ligi'ne
+    Torreense geldi ve modelin Transfermarkt verisindeki 41 Portekiz kulübünün
+    hiçbiri o değil ("Torre" geçen tek kulüp yok). Belirsizlik değil, yokluk.
+    İkisini aynı kefeye koymak, tek kulüp yüzünden bütün tablonun eskimesine
+    yol açıyordu.
+    O yüzden ELLE yazılan bir işaret var: key = ABSENT_KEY ("-"). O satır
+    tabloya girmez, meta'da listelenir ve simülasyon o kulübün maçlarını kendi
+    Poisson formülüyle oynar (API/match_table.py zaten eşleşme başına geri
+    düşüyor ve logluyor). İşaret ELLE yazılır: otomatik eşleşemeyen bir ad hâlâ
+    tabloyu durdurur, yani bu kapı belirsizliğe değil yalnızca bilinen yokluğa
+    açılıyor. Aynı kalıp simülasyon tarafında da var: ea_teams.json'da EA'da
+    bulunmayan kulüp `null` ve gerekçesi yazılı (HANDOFF 5.28).
+    """
     existing = pd.read_csv(MAPPING_PATH, dtype=str) if MAPPING_PATH.exists() else pd.DataFrame(columns=MAPPING_COLUMNS)
     existing = existing.dropna(subset=["key"])
     # Dosyadaki satırlar (elle girilmiş ya da önceki çalıştırmada otomatik bulunup gözden geçirilmiş) korunur
@@ -99,7 +119,7 @@ def build_mapping(teams: pd.DataFrame, identity: ft.TeamIdentity) -> tuple[pd.Da
     for t in teams.itertuples():
         if (t.competition, t.sim_name) in manual:
             key, method = manual[(t.competition, t.sim_name)]
-            if key not in identity.display:
+            if key != ABSENT_KEY and key not in identity.display:
                 raise ValueError(f"sim_team_mapping.csv: '{t.sim_name}' için anahtar modelde yok: {key}")
             suggestions = []
         else:
@@ -107,14 +127,21 @@ def build_mapping(teams: pd.DataFrame, identity: ft.TeamIdentity) -> tuple[pd.Da
         if key is None:
             unresolved[f"{t.competition}:{t.sim_name} ({t.sim_country})"] = suggestions
         rows.append({"competition": t.competition, "sim_name": t.sim_name, "sim_country": t.sim_country,
-                     "key": key, "model_name": identity.display.get(key) if key else None,
-                     "model_country": identity.country.get(key) if key else None, "method": method})
+                     "key": key,
+                     "model_name": ABSENT_LABEL if key == ABSENT_KEY
+                     else (identity.display.get(key) if key else None),
+                     "model_country": identity.country.get(key) if key and key != ABSENT_KEY else None,
+                     "method": method})
     mapping = pd.DataFrame(rows, columns=MAPPING_COLUMNS)
-    # Aynı turnuvada iki farklı simülasyon takımı aynı kulübe düşerse bu bir hatadır
-    dup = mapping.dropna(subset=["key"]).duplicated(["competition", "key"], keep=False)
+    # Aynı turnuvada iki farklı simülasyon takımı aynı kulübe düşerse bu bir
+    # hatadır. ABSENT_KEY bunun dışında: "yok" işareti bir kulübe işaret
+    # etmiyor, aynı turnuvada birden fazla kulüp için yazılabilir.
+    real = mapping.dropna(subset=["key"])
+    real = real[real["key"] != ABSENT_KEY]
+    dup = real.duplicated(["competition", "key"], keep=False)
     if dup.any():
         raise ValueError("Aynı turnuvada iki takım aynı kulübe eşlendi:\n"
-                         + mapping.dropna(subset=["key"])[dup].to_string(index=False))
+                         + real[dup].to_string(index=False))
     return mapping, unresolved
 
 
@@ -130,13 +157,18 @@ def catalogue_teams(mapping: pd.DataFrame) -> list[tuple[str, str]]:
     iki satırda da aynı olmalı — olmazsa aynı ada iki farklı model kulübü
     karşılık geliyor demektir ve tabloyu üretmek, yanlış kulübün maçını yazmak
     olurdu. O yüzden sessizce birini seçmek yerine tablo YAZILMIYOR.
+
+    Modelde karşılığı olmayan kulüp (key = ABSENT_KEY) burada hiç yok: ne ev
+    sahibi ne deplasman olarak tabloya girer, simülasyon onun maçlarını kendi
+    formülüyle oynar. Gerekçe: build_mapping docstring.
     """
-    per_name = mapping.groupby("sim_name")["key"].nunique()
+    known = mapping[mapping["key"] != ABSENT_KEY]
+    per_name = known.groupby("sim_name")["key"].nunique()
     conflicting = sorted(per_name[per_name > 1].index)
     if conflicting:
         raise ExportError("Aynı kulüp yarışmalara göre farklı anahtar taşıyor, tablo üretilmedi: "
                           + ", ".join(conflicting))
-    unique = mapping.drop_duplicates(subset="sim_name", keep="first")
+    unique = known.drop_duplicates(subset="sim_name", keep="first")
     return list(zip(unique["sim_name"], unique["key"]))
 
 
@@ -166,7 +198,7 @@ def build_fixtures(mapping: pd.DataFrame, when: pd.Timestamp) -> pd.DataFrame:
     """
     opponents = catalogue_teams(mapping)
     rows = []
-    for comp, grp in mapping.groupby("competition", sort=False):
+    for comp, grp in mapping[mapping["key"] != ABSENT_KEY].groupby("competition", sort=False):
         for (h_name, h_key) in zip(grp["sim_name"], grp["key"]):
             for (a_name, a_key) in opponents:
                 if h_name == a_name:
@@ -200,6 +232,12 @@ def run_export(teams_dir: Path, when: pd.Timestamp, predictor: MatchPredictor | 
         raise ExportError(f"{len(unresolved)} takım eşlenemedi — {MAPPING_PATH.name} dosyasına 'key' girin "
                           f"(ör. tm:131):\n{lines}")
 
+    # Modelde karşılığı olmayan, ELLE işaretlenmiş kulüpler: tabloya girmezler,
+    # meta'da yazılırlar (gerekçe: build_mapping docstring).
+    absent = [f"{r.competition}:{r.sim_name}" for r in mapping.itertuples() if r.key == ABSENT_KEY]
+    if absent:
+        log.warning("Modelin verisinde karşılığı olmayan kulüpler, eşleşmeleri tabloya yazılmıyor: %s", absent)
+
     fixtures = build_fixtures(mapping, when)
     log.info("%d tahmin hesaplanıyor (referans tarih %s)...", len(fixtures), when.date())
     pred = predictor.predict_many(fixtures)
@@ -211,7 +249,10 @@ def run_export(teams_dir: Path, when: pd.Timestamp, predictor: MatchPredictor | 
     # Diğer tüm tahminler yine güncellenir (tek takım yüzünden tablo eskimez).
     no_elo: list[str] = []
     if res["elo_missing"].any():
-        for comp, grp in mapping.groupby("competition"):
+        # ABSENT_KEY satirlari burada aranmaz: anahtari olmayan kulubun Elo'su
+        # da yok, ama sebebi "maci yok" degil "modelde hic yok" -- ikisi ayri
+        # listede yazilsin, ad iki kez gorunmesin.
+        for comp, grp in mapping[mapping["key"] != ABSENT_KEY].groupby("competition"):
             probe = predictor.store.compute(pd.DataFrame({
                 "date": when, "home_key": grp["key"].to_numpy(), "away_key": grp["key"].to_numpy(), "is_uefa": 1.0}))
             no_elo += [f"{comp}:{n}" for n, e in zip(grp["sim_name"], probe["home_elo"]) if np.isnan(e)]
@@ -259,10 +300,12 @@ def run_export(teams_dir: Path, when: pd.Timestamp, predictor: MatchPredictor | 
             "max_goals": MAX_GOALS,
             "extra_time_hint": "Uzatma (30 dk) için yaklaşık λ * 30/90; model uzatma verisiyle eğitilmedi.",
             "feature_nan_rates": nan_rates,
-            "teams_without_prediction": no_elo,
+            "teams_without_prediction": no_elo + absent,
             "teams_without_prediction_reason": (
-                f"Son {ft.ELO_MAX_STALENESS_DAYS} günde veri setinde maçı yok (Elo hesaplanamaz). Bu takımların "
-                "eşleşmeleri tabloda yoktur; simülasyon kendi formülünü kullanmalıdır."),
+                f"Son {ft.ELO_MAX_STALENESS_DAYS} günde veri setinde maçı yok (Elo hesaplanamaz) ya da modelin "
+                f"verisinde karşılığı hiç yok (eşleştirmede key = {ABSENT_KEY!r}). Bu takımların eşleşmeleri "
+                "tabloda yoktur; simülasyon kendi formülünü kullanmalıdır."),
+            "teams_without_model": absent,
         },
         "teams": {comp: grp.drop(columns=["competition"]).where(grp.notna(), None).to_dict("records")
                   for comp, grp in mapping.groupby("competition", sort=False)},
@@ -280,7 +323,7 @@ def run_export(teams_dir: Path, when: pd.Timestamp, predictor: MatchPredictor | 
     log.info("Yazıldı: %s (%.1f MB, %d tahmin)", out, out.stat().st_size / 1e6, len(res))
     return {"path": str(out), "n_predictions": int(len(res)), "reference_date": str(when.date()),
             "mapping_methods": mapping["method"].value_counts().to_dict(), "feature_nan_rates": nan_rates,
-            "teams_without_prediction": no_elo}
+            "teams_without_prediction": no_elo + absent, "teams_without_model": absent}
 
 
 def main() -> None:

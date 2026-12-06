@@ -1,6 +1,6 @@
 # DEVAM — yeni oturum için durum devri
 
-**Son güncelleme: 30.11.2026.** Yeni bir oturuma başlarken ilk bu dosyayı oku. Projenin ne olduğu ve nasıl çalıştığı [README.md](README.md), simülasyona bağlama rehberi [ENTEGRASYON.md](ENTEGRASYON.md) dosyasında.
+**Son güncelleme: 06.12.2026.** Yeni bir oturuma başlarken ilk bu dosyayı oku. Projenin ne olduğu ve nasıl çalıştığı [README.md](README.md), simülasyona bağlama rehberi [ENTEGRASYON.md](ENTEGRASYON.md) dosyasında.
 
 ## Tek paragrafta proje
 
@@ -17,7 +17,7 @@ Avrupa futbolu maç sonucu tahmin modeli. 27 ligin 2008'den bugüne maçları (f
 | Önceki model | `models/arsiv/2026-11-29_0430/` (16.11 tarihli, oyuncu verili, 18 özellik) |
 | Maç verisi | 25.11.2026'ya kadar güncel; eğitim verisinin son maçı 24.11.2026 |
 | Oyuncu verisi | **Kullanılmıyor** (kaynak 28.06.2026'da donmuş) |
-| Simülasyon tablosu | `exports/sim_predictions_latest.json`, referans tarih 30.11.2026, **30.495 tahmin** (2,4 MB) — 30.11'de kataloğun tamamına açıldı, aşağı bak |
+| Simülasyon tablosu | `exports/sim_predictions_latest.json`, referans tarih 06.12.2026, **27.360 tahmin** (2,1 MB) — 30.11'de kataloğun tamamına açıldı, 06.12'de simülasyonun 2026-27 kadrolarıyla yeniden üretildi; ikisi de aşağıda |
 | Haftalık görev | Kurulu ve çalışıyor. Sonraki çalışma: **30.11.2026 09:00** |
 | Model kalitesi | CV ölçütü 0.96081 · test log-loss 0.9919 (tüm maçlar), 0.9551 (UEFA) |
 
@@ -130,6 +130,24 @@ Bu gerekliydi: özellik adaylarını eleyen `candidate_groups`, bir kolonu yaln�
 29.11'de tahmin tablosu ilk denemede yazılmadı: simülasyon `S.Bratislava` adını `S. Bratislava` (boşluklu) ve `Shakhtar Donetsk` adını `Shakhtar` yapmış. Eşleştirme dosyası `sim_name` ile anahtarlandığı için elle doğrulanmış Slovan Bratislava eşleştirmesi düşüp `unresolved` olmuştu. Aynı anahtar (`tm:540`) yeni ada taşındı; `Shakhtar` kendiliğinden eşleşti.
 
 Bunu bilerek bekle: **simülasyon bir takımı yeniden adlandırdığında haftalık görev `HATA` ile biter** (tablo hiç yazılmaz). Çözümü `data/sim_team_mapping.csv`'de ilgili satıra `key` girmek.
+
+## Simülasyon 2026-27 kadrolarına geçti — 06.12.2026
+
+Simülasyon projesi Avrupa ve Konferans Ligi torbalarını gerçek 2026-27 kadrolarıyla değiştirdi (orada HANDOFF §5.32). Katalog **97 → 108 kulüp**: 48 giren, 37 çıkan, ve artık hiçbir kulüp iki yarışmada listeli değil.
+
+Tablo yeniden üretildi: `python -m src.export_predictions --teams-dir "<simülasyon>/API/data" --date 2026-12-06` → **27.360 tahmin, 9.120 çift** (2,1 MB).
+
+**Kapsama oranı düştü, modelin kapsamı düşmedi.** Tabloya giren çift sayısı öncesiyle birebir aynı (9.120); katalog altından büyüdüğü için oran **%97,9 → %78,9** oldu (11.556 çiftin 9.120'si). Gelen on bir kulübün veri setinde son 400 günde maçı yok, dolayısıyla Elo'su da yok: Torreense, H.Be'er Sheva, Levski Sofia, Ararat-Armenia, Borac B.Luka, Riga FC, Inter Escaldes, CSKA Sofia, Kauno Žalgiris, Iberia 1999, Egnatia. Hepsi küçük lig kulüpleri — simülasyon tarafında da şablon kadroyla oynuyorlar, yani iki eksiklik aynı kulüplere düşüyor. Simülasyon bu maçlarda kendi Poisson formülüne dönüyor ve yanıtında bunu söylüyor.
+
+### Bir kulüp bütün tablonun yenilenmesini engelliyordu — düzeltildi
+
+Eşlenemeyen takım tabloyu durdurur; doğrusu bu, çünkü ad belirsizse yanlış kulübe düşmek sessiz ve en pahalı hata. Ama **Torreense belirsiz değil, yok**: modelin verisindeki 41 Portekiz kulübünün hiçbiri o değil ("Torre" geçen tek kulüp bile yok). İkisini aynı kefeye koymak, tek kulüp yüzünden öbür 107 kulübün tahminlerinin eskimesine yol açıyordu.
+
+`sim_team_mapping.csv` artık elle yazılan `key = "-"` işaretini kabul ediyor: o kulüp tabloya girmez ve `meta.teams_without_model` listesinde adıyla yazılır. İşaret **elle** yazılır — otomatik eşleşemeyen bir ad hâlâ tabloyu durdurur, yani kapı belirsizliğe değil yalnızca bilinen yokluğa açılıyor. Gerekçenin tamamı `src/export_predictions.build_mapping` docstring'inde. Aynı kalıp simülasyon tarafında da var: EA'nın puanlamadığı kulüp `ea_teams.json`'da `null` ve gerekçesi yazılı.
+
+### Eşleştirme denetlendi
+
+Satırlar `(yarışma, sim_name)` ile korunduğu için yarışma değiştiren on bir kulübün satırı yeniden otomatik eşleşti. Eski dosyayla karşılaştırıldı: **hiçbir kulübün anahtarı değişmedi** — otomatik eşleşme, elle doğrulanmış anahtarların aynısını buldu. Birebir olmayan 33 satırın hepsi tek tek okundu. Dokuz satır `unresolved` geldi; sekizine elle anahtar yazıldı (her biri modelin kendi listesinden adı ve ülkesiyle doğrulandı: Olympiacos `tm:683`, Union SG `tm:3948`, Omonoia `tm:829`, H.Be'er Sheva `tm:2976`, Crvena zvezda `tm:159`, Borac B.Luka `tm:3900`, STVV `tm:475`, AGF `tm:678`), dokuzuncusu Torreense.
 
 ## Açık işler (öncelik sırasıyla)
 
