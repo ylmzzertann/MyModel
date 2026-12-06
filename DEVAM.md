@@ -135,7 +135,7 @@ Bunu bilerek bekle: **simülasyon bir takımı yeniden adlandırdığında hafta
 
 Simülasyon projesi Avrupa ve Konferans Ligi torbalarını gerçek 2026-27 kadrolarıyla değiştirdi (orada HANDOFF §5.32). Katalog **97 → 108 kulüp**: 48 giren, 37 çıkan, ve artık hiçbir kulüp iki yarışmada listeli değil.
 
-Tablo yeniden üretildi: `python -m src.export_predictions --teams-dir "<simülasyon>/API/data" --date 2026-12-06` → **27.360 tahmin, 9.120 çift** (2,1 MB).
+Tablo yeniden üretildi: `python -m src.export_predictions --teams-dir "<simülasyon>/API/data" --date 2026-12-06` → **27.360 tahmin, 9.120 çift** (2,0 MB).
 
 **Kapsama oranı düştü, modelin kapsamı düşmedi.** Tabloya giren çift sayısı öncesiyle birebir aynı (9.120); katalog altından büyüdüğü için oran **%97,9 → %78,9** oldu (11.556 çiftin 9.120'si). Gelen on bir kulübün veri setinde son 400 günde maçı yok, dolayısıyla Elo'su da yok: Torreense, H.Be'er Sheva, Levski Sofia, Ararat-Armenia, Borac B.Luka, Riga FC, Inter Escaldes, CSKA Sofia, Kauno Žalgiris, Iberia 1999, Egnatia. Hepsi küçük lig kulüpleri — simülasyon tarafında da şablon kadroyla oynuyorlar, yani iki eksiklik aynı kulüplere düşüyor. Simülasyon bu maçlarda kendi Poisson formülüne dönüyor ve yanıtında bunu söylüyor.
 
@@ -148,6 +148,11 @@ Eşlenemeyen takım tabloyu durdurur; doğrusu bu, çünkü ad belirsizse yanlı
 ### Eşleştirme denetlendi
 
 Satırlar `(yarışma, sim_name)` ile korunduğu için yarışma değiştiren on bir kulübün satırı yeniden otomatik eşleşti. Eski dosyayla karşılaştırıldı: **hiçbir kulübün anahtarı değişmedi** — otomatik eşleşme, elle doğrulanmış anahtarların aynısını buldu. Birebir olmayan 33 satırın hepsi tek tek okundu. Dokuz satır `unresolved` geldi; sekizine elle anahtar yazıldı (her biri modelin kendi listesinden adı ve ülkesiyle doğrulandı: Olympiacos `tm:683`, Union SG `tm:3948`, Omonoia `tm:829`, H.Be'er Sheva `tm:2976`, Crvena zvezda `tm:159`, Borac B.Luka `tm:3900`, STVV `tm:475`, AGF `tm:678`), dokuzuncusu Torreense.
+
+**Kapanan iş — commit.** 06.12'nin değişiklikleri commit edildi ve
+`origin/main`'e gönderildi: `7ba418b` "Tabloyu 2026-27 kataloğuyla üret,
+'modelde yok' işaretini ekle", 6 dosya (yeni tarihli tablo dahil). Simülasyon
+tarafındaki karşılığı `19eaf1e`, o da push edildi.
 
 ## Açık işler (öncelik sırasıyla)
 
