@@ -74,8 +74,14 @@ DEFAULT_SIM_TEAMS_DIR = Path(os.environ.get(
 # features.PLAYER_STATE_MAX_GAP_DAYS kuralı gereği bu özellikler kulüp kulüp NaN'a düştü (büyük
 # kulüpler 2-10 Aralık 2026). Eğitim verisinde (2014-2025) henüz dolu oldukları için özellik seçimi
 # onları yine seçer ve model üretimde NaN beslenir; o yüzden açıkça çıkarılıyorlar.
-# CANLI BİR OYUNCU / KADRO KAYNAĞI EKLENİRSE: bu liste boşaltılıp model yeniden eğitilmeli.
-EXCLUDED_FEATURE_GROUPS = ["lines", "xi_value", "squad_value", "production", "experience", "continuity"]
+# CANLI BİR OYUNCU / KADRO KAYNAĞI EKLENİRSE: oyuncu grupları listeden çıkarılıp model yeniden eğitilmeli.
+#
+# "stakes" (baraja uzaklık) BAŞKA bir nedenle burada: simülasyon güncel puan durumunu göndermiyor.
+# Özellik eğitimdeki bütün UEFA grup/lig maçlarında dolu; üretimde NaN kalırsa model o maçı ön eleme
+# maçı gibi görür ve tahmin kötüleşir (ölçüm: DEVAM.md, 14.12.2026). Simülasyon modeli canlı çağırıp
+# puan durumunu gönderene kadar listede kalmalı; oyuncu kaynağı gelse bile tek başına açılmamalı.
+EXCLUDED_FEATURE_GROUPS = ["lines", "xi_value", "squad_value", "production", "experience", "continuity",
+                           "stakes"]
 
 RETRAIN_EVERY_DAYS = 28
 MIN_LIVE_MATCHES = 300

@@ -327,12 +327,19 @@ def prepare_dataset(tune_until: pd.Timestamp, reuse: bool = False) -> tuple[pd.D
     report.to_csv(dc.REPORTS_DIR / "team_identity.csv", index=False)
     log.info("Takım kimliği eşleştirmesi: %s", report["method"].value_counts().to_dict())
 
-    feats = store.compute(matches[["date", "home_key", "away_key", "neutral", "is_knockout", "is_uefa"]])
+    # Maçın önemi puan tablosundan gelir; mağaza (takım, gün) anahtarlı olduğu için orada
+    # tutulamaz, bu yüzden fikstür tablosuna kolon olarak eklenip compute'a taşınır.
+    stakes = ft.build_stage_cut_gap(matches)
+    fixtures = pd.concat([matches[["date", "home_key", "away_key", "neutral", "is_knockout",
+                                   "is_uefa"]].reset_index(drop=True),
+                          stakes.reset_index(drop=True)], axis=1)
+    feats = store.compute(fixtures)
+    ft.assert_stakes_no_leakage(matches, feats)
     ft.assert_form_has_no_leakage(matches, feats)
     ft.assert_elo_consistency(matches, feats)
     ft.assert_player_state_no_leakage(matches, feats, ctx["appearances"], ctx["valuations"], ctx["value_index"])
     log.info("Sızıntı ve eğitim/tahmin tutarlılık kontrolleri geçti (form, gol formu, şut payı, Elo, "
-             "piyasa Elo'su, oyuncu durumu).")
+             "piyasa Elo'su, oyuncu durumu, maçın önemi).")
 
     # is_knockout / is_uefa hem maç tablosunda hem özelliklerde var; özellik tablosundaki (float) kalır
     data = pd.concat([matches.drop(columns=[c for c in feats.columns if c in matches.columns])

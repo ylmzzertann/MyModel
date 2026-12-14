@@ -114,6 +114,7 @@ MATCH_COLUMNS = [
     "referee", "home_fouls", "away_fouls", "home_yellow", "away_yellow",
     "home_red", "away_red", "home_shots", "away_shots", "home_sot", "away_sot",
     "odds_home", "odds_draw", "odds_away", "odds_type",
+    "uefa_round",   # UEFA maçlarında Transfermarkt tur etiketi (grup tablosu için); iç ligde NA
 ]
 
 # Oran önceliği: kapanış oranları maç öncesi son piyasa görüşüdür ve en isabetlisidir.
@@ -323,6 +324,7 @@ def load_domestic_matches(first_season: int = DEFAULT_FIRST_SEASON_START) -> pd.
     df["neutral"] = 0
     df["home_tm_id"] = pd.NA
     df["away_tm_id"] = pd.NA
+    df["uefa_round"] = pd.NA          # iç lig maçı; UEFA tur etiketi yok
     for c in ["home_fouls", "away_fouls", "home_yellow", "away_yellow", "home_red", "away_red",
               "home_shots", "away_shots", "home_sot", "away_sot", "odds_home", "odds_draw", "odds_away"]:
         df[c] = pd.to_numeric(df[c], errors="coerce") if c in df.columns else np.nan
@@ -451,6 +453,7 @@ def load_transfermarkt_games(first_season: int = DEFAULT_FIRST_SEASON_START) -> 
         "is_knockout": [k for k, _ in ko_neutral],
         "neutral": [n for _, n in ko_neutral],
         "referee": g["referee"],
+        "uefa_round": g["round"].where(is_uefa),   # grup tablosunu kurmak için ham tur adı
         "tier": 1,
     })
     out["season_start"] = out["date"].map(season_start_year).astype(int)

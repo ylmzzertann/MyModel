@@ -1,6 +1,6 @@
 # DEVAM — yeni oturum için durum devri
 
-**Son güncelleme: 06.12.2026.** Yeni bir oturuma başlarken ilk bu dosyayı oku. Projenin ne olduğu ve nasıl çalıştığı [README.md](README.md), simülasyona bağlama rehberi [ENTEGRASYON.md](ENTEGRASYON.md) dosyasında.
+**Son güncelleme: 14.12.2026.** Yeni bir oturuma başlarken ilk bu dosyayı oku. Projenin ne olduğu ve nasıl çalıştığı [README.md](README.md), simülasyona bağlama rehberi [ENTEGRASYON.md](ENTEGRASYON.md) dosyasında.
 
 ## Tek paragrafta proje
 
@@ -8,17 +8,17 @@ Avrupa futbolu maç sonucu tahmin modeli. 27 ligin 2008'den bugüne maçları (f
 
 **29.11.2026'da model değişti: oyuncu bazlı özellikler modelden çıkarıldı.** Gerekçe aşağıda, "Oyuncu verisi çöktü" bölümünde. Bu bir iyileştirme değil, hasar kontrolü.
 
-## Şu anki durum (29.11.2026)
+## Şu anki durum (14.12.2026)
 
 | | |
 |---|---|
 | Üretim modeli | 29.11.2026'da elle eğitildi, **oyuncu verisi olmadan**, 12 özellik |
 | Sözleşme hash'i | `a928508ab9e9470e1dd3974f7e5207f9aa6970e9f7fe22733faba5524390311a` |
 | Önceki model | `models/arsiv/2026-11-29_0430/` (16.11 tarihli, oyuncu verili, 18 özellik) |
-| Maç verisi | 25.11.2026'ya kadar güncel; eğitim verisinin son maçı 24.11.2026 |
+| Maç verisi | 09.12.2026'ya kadar güncel; eğitim verisinin son maçı 24.11.2026 |
 | Oyuncu verisi | **Kullanılmıyor** (kaynak 28.06.2026'da donmuş) |
-| Simülasyon tablosu | `exports/sim_predictions_latest.json`, referans tarih 06.12.2026, **27.360 tahmin** (2,1 MB) — 30.11'de kataloğun tamamına açıldı, 06.12'de simülasyonun 2026-27 kadrolarıyla yeniden üretildi; ikisi de aşağıda |
-| Haftalık görev | Kurulu ve çalışıyor. Sonraki çalışma: **30.11.2026 09:00** |
+| Simülasyon tablosu | `exports/sim_predictions_latest.json`, referans tarih 14.12.2026, **27.360 tahmin** (2,1 MB) — 30.11'de kataloğun tamamına açıldı, 06.12'de simülasyonun 2026-27 kadrolarıyla yeniden üretildi; ikisi de aşağıda |
+| Haftalık görev | Kurulu ve çalışıyor. Son çalışma 14.12 10:00 (sonuç 2 = uyarı), sonraki **21.12.2026 09:00** |
 | Model kalitesi | CV ölçütü 0.96081 · test log-loss 0.9919 (tüm maçlar), 0.9551 (UEFA) |
 
 Seçilen özellik grupları: `base` + `shots` + `goals_form` + `market` (12 özellik). Topluluk ağırlıkları 0.15 XGBoost / 0.15 LogReg / 0.70 Poisson, T = 0.92846, Dixon-Coles ρ = −0.02997. Önceki modelde ağırlıklar 0.45 / 0.25 / 0.30'du; oyuncu değerleri gidince ağırlık Poisson skor modeline kaydı.
@@ -113,7 +113,77 @@ Dürüst olmak gerekirse kayıp UEFA'da duruyor — projenin en güçlü olduğu
 
 Bu gerekliydi: özellik adaylarını eleyen `candidate_groups`, bir kolonu yalnızca **eğitim döneminde** (2014–2025) boşsa atıyor; oyuncu özellikleri o dönemde dolu. Yani 27.12'deki otomatik yeniden eğitim bu sabit olmasa `lines`'ı yine seçer ve üretimde yine NaN beslerdi. Sorun her yeniden eğitimde yeniden üretilirdi.
 
-**Canlı bir oyuncu/kadro kaynağı eklenirse:** `EXCLUDED_FEATURE_GROUPS` listesini boşalt ve modeli yeniden eğit.
+**Canlı bir oyuncu/kadro kaynağı eklenirse:** bu altı grubu `EXCLUDED_FEATURE_GROUPS` listesinden çıkar ve modeli yeniden eğit. Listeyi tamamen boşaltma: `stakes` başka bir nedenle orada (aşağıda, 14.12 bulgusu).
+
+## Bulgu: UEFA sonuçları Elo'yu beslemiyor — ölçüldü, beklenenden farklı çıktı (06.12.2026)
+
+Önceki devirde "UEFA maç sonuçları da aynı kaynaktan geliyor, 2026-27 UEFA maçları Elo'yu
+beslemiyor" diye bir satır vardı; ne kadar olduğu ölçülmemişti. Önce veriden doğrulandı:
+
+| | |
+|---|---|
+| Verideki son UEFA maçı | **07.05.2026** |
+| 2026-27 sezonunda modelin gördüğü UEFA maçı | **0** |
+| Karşılaştırma: normal bir sezon | 927 (2025-26), 922 (2024-25) |
+| football-data (iç lig) | 29.11.2026'ya kadar güncel |
+
+Mekanizma: UEFA maçlarının **tek** kaynağı Transfermarkt veri seti, o da 24.05.2026'da dondu.
+Kulüplerin kendi gücü iç lig maçlarından güncellenmeye devam ediyor; donan şey liglerin birbirine
+göre kalibrasyonu (ligler arası tek bağ UEFA maçları) ve UEFA maçlarındaki gol formu.
+
+### Deney
+
+Aynı durum bir yıl geriye taşındı: `source == "transfermarkt"` ve tarihi 31.05.2025'ten sonra olan
+bütün maçlar (1.858 maç: 958 UEFA, 900 iç lig) tarihten silindi, Elo ve piyasa Elo'su yeniden
+hesaplandı, sonra **üretim modeli hiç değiştirilmeden** 2025-26 sezonunun UEFA maçlarına soruldu.
+Sansürden uzaklık 38 ile 340 gün arasında değişiyor, yani "bugün neredeyiz" (213 gün) ve
+"ilkbaharda nerede olacağız" aynı koşuda görünüyor. Doğrulama: sansürsüz koşul üretimin
+özelliklerini 12 kolonda da **birebir** (sapma 0.0) yeniden üretti.
+
+Her üç koşulda da tahmin edilebilen 796 maçta, maç başına eşleştirilmiş fark:
+
+| Koşul | Log-loss | Fark | t | %95 güven aralığı |
+|---|---|---|---|---|
+| A — her şey taze | 0.9474 | — | | |
+| B — Elo, piyasa, gol formu, şut payları donmuş | 0.9548 | +0.0074 | +1.53 | [−0.0018, +0.0166] |
+| C — yalnız Elo ve piyasa Elo'su donmuş | 0.9495 | +0.0020 | +0.51 | [−0.0060, +0.0097] |
+
+**Doğruluk kaybı ölçülemedi.** Güven aralığı sıfırı kesiyor ve maçların **%50'si** kötüleşti —
+yazı tura. Yalnız Elo donduğunda etki pratikte yok (+0.0020, t = 0.51). Uzaklık kovalarında da
+tek yönlü bir eğilim yok: 91–180 günde +0.0269 (t = +2.98) ama 271+ günde **−0.0303** (t = −2.19),
+yani orada donmuş veri daha iyi. Ters işaretli iki "anlamlı" sonuç, yedi kovanın gürültüsünün
+imzası. Eğer mekanizma gerçek olsaydı kayıp uzaklıkla birlikte artardı; artmıyor.
+
+Nedeni anlaşılır: kulübün kendi gücü iç lig maçlarından güncellenmeye devam ediyor ve sinyalin
+neredeyse tamamı orada. Ligler arası kalibrasyonun 6–12 ayda kayması bu ufukta önemsiz.
+
+### Asıl bedel doğrulukta değil, kapsamada
+
+927 UEFA maçının **131'i (%14)** tahmin edilemez hale geldi: **44 kulübün Elo'su tamamen kayboldu.**
+O kulüplerin veri setindeki tek kaynağı Transfermarkt — football-data.co.uk onların liglerini
+kapsamıyor, dolayısıyla kaynak donunca o kulüplerin hiç maçı kalmıyor. Hepsi küçük lig kulübü;
+listede tek bir büyük lig kulübü yok (Kairat Almaty, Shkendija, AEK Larnaca, Levski Sofia, Drita,
+Zrinjski, Hamrun, Breidablik, Lincoln Red Imps, Kauno Žalgiris, Dinamo City…). Eksik taraf 63 maçta
+ev sahibi, 58 maçta deplasman, 10 maçta ikisi.
+
+Yarışmaya göre: **Konferans Ligi eleme 65, Konferans Ligi 46**, Şampiyonlar Ligi 8, ŞL eleme 7,
+Avrupa Ligi eleme 5. Darbe Konferans Ligi'ne iniyor — ve bu zaten canlıda görülüyor: yukarıdaki
+kapsama ölçümünde Konferans Ligi'nin 108 maçının yalnızca 69'u modelden geliyordu. Aynı mekanizma.
+
+**Uyarı:** üretim modeli `--refit-all` ile geliştirme + test verisiyle yeniden eğitildi, yani bu 796
+maç modelin kendi eğitim kümesinde. Mutlak log-loss değerleri iyimser; karşılaştırılabilir olan,
+koşullar arasındaki fark (model üç koşulda da aynı).
+
+### Bunun kararlara etkisi
+
+- **UEFA sonucu almak, Elo kalibrasyonu için ölçülebilir bir kazanç getirmiyor.** Bu madde
+  önceliğini kaybetti.
+- Değerli olan şey **küçük lig kulüplerinin maçları**. 44 kulüp kapsam dışı ve sayı her hafta
+  değişmiyor, kalıcı: o ligler hiçbir zaman football-data'da yok.
+- **football-data.org'un ücretsiz katmanı bu sorunu çözmez.** Ücretsiz katmanda yalnızca
+  Şampiyonlar Ligi var (Avrupa ve Konferans Ligi ücretli); kayıp 131 maçın yalnızca 15'i ŞL
+  tarafında. Konferans Ligi eleme turları orada yok.
+- Ölçüm betikleri geçici klasörde; depoya alınmadı. Tekrar gerekirse yeniden yazılması gerekir.
 
 ## Bulgu: haftalık görev saati erken — ve bir saat daha erkene kaydı
 
@@ -176,9 +246,51 @@ birini öbür motora veren somut bir şey.
 tarafındaki karşılığı `19eaf1e`, o da push edildi. Faz 2 simülasyon
 deposunda, bu projede kod değişmedi — yalnızca ENTEGRASYON.md ve bu not.
 
+## Bulgu: "baraja uzaklık" özelliği yazıldı ama kapalı tutuluyor (14.12.2026)
+
+Amaç: modelin, takımın gruptaki durumunu (ilk 8 / ilk 24 barajına uzaklığını) bilmesi. Sekiz özellik
+tasarlandı, yalnızca ikisi işe yaradı: `home_stage_cut_gap` ve `away_stage_cut_gap` (grup adı `stakes`).
+Sıra, kalan maç payı ve ulaşılabilir sıra aralığı modeli kötüleştirdi, koda alınmadı.
+
+Kod hazır: `build_stage_cut_gap` puan tablosunu kendi maç sonuçlarımızdan kurar,
+`assert_stakes_no_leakage` her eğitimde sızıntıyı denetler, `predict_many` bu iki kolonu kabul eder.
+3.809 UEFA grup/lig maçında dolu (eğitim satırlarında 3.326).
+
+**Neden kapalı.** 1.260 doğrulama maçında (UEFA grup/lig aşaması, 8 tohum, yalnız XGBoost deneme modeli;
+üç parçalı toplulukta ölçülmedi):
+
+| Durum | Log-loss | Bugünküne fark (maç bazlı %95 aralık) |
+|---|---|---|
+| Özellik yok (bugünkü 12 özellik) | 0.91517 | |
+| Var, puan durumu gönderiliyor | 0.91294 | −0.00223 [−0.00446, 0.00000] |
+| Var, puan durumu gönderilmiyor (NaN) | 0.91595 | +0.00078 [+0.00023, +0.00133] |
+
+Kazanç küçük ve istatistiksel olarak sınırda. Gönderilmezse zarar ediyor, çünkü eğitimde UEFA'da eleme
+turu olmayıp değeri boş olan maçlar yalnızca ön elemeler; model grup maçını onlarla karıştırıyor.
+Simülasyonun okuduğu JSON tablosunda puan durumu yok, yani özellik modele girse üçüncü satır geçerli
+olurdu. Bu yüzden `stakes`, `EXCLUDED_FEATURE_GROUPS` listesine eklendi.
+
+**Açmak için:** simülasyon her maçtan önce modeli canlı çağırıp iki değeri göndermeli
+(`predict_many` kolonu ya da `predict(..., overrides=...)`). Ondan sonra `stakes` listeden çıkarılıp model
+yeniden eğitilir. Elle eğitirken de `--exclude-groups` listesine `stakes` eklenmeli.
+
+**Yan bulgu: özellik seçimi gürültülü.** Seçim tek bir denemeye bakıyor. Aynı veride yalnızca tohum ve
+kolon sırası değişince temel ölçüt 0.96272 ile 0.96325 arasında oynuyor; kabul eşiği ise 0.0003.
+`stakes` eğitimde bu yüzden elendi (−0.00008), oysa 8 tohumun ortalaması −0.00044. Eşiğe yakın kararlar
+şansa bağlı. Seçimi birkaç tohumun ortalamasına çevirmek çözer; şimdilik yapılmadı.
+
 ## Açık işler (öncelik sırasıyla)
 
-1. **API-Football anahtarı** — en değerli iş. Sakatlık ve kesin kadro verisi hem piyasayla kalan farkı (+0.0176) kapatır hem de yukarıda ölçülen UEFA kaybını (0.0057) geri almanın tek yolu. Ücretsiz plan günde 100 istek; hesabı senin açman gerekiyor, entegrasyonu ben yaparım. `load_injuries_and_suspensions` yer tutucusu hazır (`src/data_collection.py:506`).
+1. **Canlı bir veri kaynağı (API-Football ya da benzeri)** — en değerli iş, ve 06.12'deki ölçümden
+   sonra gerekçesi iki başlık:
+   - **Sakatlık / kesin kadro:** oyuncu özelliklerini geri getirir, ölçülen UEFA kaybını (0.0057)
+     ve piyasayla kalan farkı (+0.0176) hedefler. `load_injuries_and_suspensions` yer tutucusu
+     hazır (`src/data_collection.py:506`).
+   - **Küçük lig maç sonuçları:** 44 kulübün hiç verisi yok, Konferans Ligi'nin üçte biri modelden
+     çıkıyor. Bu, doğruluk değil kapsama sorunu ve ölçülmüş olanı.
+   Hesabı senin açman gerekiyor, entegrasyonu ben yaparım. **Dikkat:** api-football.com bot
+   doğrulamasının arkasında, oradan fiyat/plan bilgisini doğrulayamadım; ücretsiz planın güncel
+   sezona erişip erişemediğini kendi tarayıcında kontrol etmek gerekiyor.
 2. **Simülasyon entegrasyonu** — ayrı oturumda, simülasyon projesinin klasöründe. Rehber: `ENTEGRASYON.md`. Dikkat: artık modelde oyuncu özelliği olmadığı için README'de anlatılan "simülasyon kendi kadrosundan hat değerlerini `overrides` ile verebilir" yolu **kapalı**. Simülasyonun kendi kadro verisi varsa, oyuncu özellikli modeli geri getirip `overrides` ile taze beslemek UEFA kaybını geri kazandırır; bu, iki modeli birlikte tutmak anlamına gelir ve henüz karar verilmedi.
 3. **Görev saati** (isteğe bağlı) — yukarıdaki bulgu. 29.11'de soruldu, şimdilik olduğu gibi
    bırakıldı. Pazartesi 09:00 hâlâ erken; hafta sonu maçlarının eksik gelmesi bekleniyor.

@@ -148,6 +148,16 @@ _MATCH_SET = (
     "İç kupalar dahil DEĞİL."
 )
 
+# --- Maçın önemi (stakes): grup/lig aşamasında baraja uzaklık ------------------------
+# UEFA 2024-25'ten itibaren 36 takımlı tek lig: ilk 8 doğrudan son 16'ya, 9-24 arası play-off'a.
+# Öncesinde 8 ayrı grup: ilk 2 tur atlar. Baraj sayıları FEATURE_PARAMS'a DEĞİL özellik tanımına
+# yazılır: FEATURE_PARAMS global olduğu için oraya anahtar eklemek, özelliği KULLANMAYAN üretim
+# modelinin sözleşme hash'ini de bozar ve tahmin servisi şema uyuşmazlığıyla durur.
+UEFA_LEAGUE_PHASE_FIRST_SEASON = 2024
+STAKES_CUT_LINES_LEAGUE_PHASE = (8, 24)
+STAKES_CUT_LINE_GROUP = 2
+STAKES_MIN_TABLE_SIZE = 4
+
 FEATURE_SPECS = [
     {
         "name": "elo_diff",
@@ -304,6 +314,58 @@ FEATURE_SPECS += [
                 f"min_periods={GOALS_FORM_MIN_MATCHES}); pencere sıfırlama ve bayatlık kuralı home_form ile aynı)."),
     *_side_pair("goals_against", "football-data.co.uk + Transfermarkt maç sonuçları",
                 "home_goals_for ile aynı, takımın YEDİĞİ goller için."),
+    {"name": "home_stage_cut_gap", "dtype": "float64",
+     "source": "Kendi maç sonuçlarımızdan kurulan grup/lig aşaması puan tablosu",
+     "definition": (
+         "Ev sahibi takımın, maç tarihi D'den KESİN OLARAK önceki puan durumuna göre kendisine EN "
+         "YAKIN baraj çizgisindeki takımın puanı eksi kendi puanı; (3 * kalan maç + 1)'e bölünür. "
+         "Eksi değer barajın üstünde, artı değer altında olmak demektir; 0'a yakınlık maçın o takım "
+         "için kritik olduğunu gösterir. YALNIZCA UEFA ana yarışmalarının (CL, EL, UCOL) grup/lig "
+         "aşamasında tanımlıdır, diğer tüm maçlarda NaN'dır: iç liglerde baraj (şampiyonluk, Avrupa, "
+         "küme düşme) kuralı ligden lige değişir ve uydurulmaz, ön eleme ile eleme turlarında ise "
+         "puan tablosu yoktur. Tablo birimi: (yarışma, sezon, grup etiketi); grup etiketi "
+         "Transfermarkt tur alanından gelir -- "
+         f"{UEFA_LEAGUE_PHASE_FIRST_SEASON}-{str(UEFA_LEAGUE_PHASE_FIRST_SEASON + 1)[-2:]} "
+         "sezonundan itibaren tek 36 takımlı lig ('Group Stage'), öncesinde 8 ayrı grup "
+         "('Group A'..'Group H'). Baraj çizgisi: "
+         f"{UEFA_LEAGUE_PHASE_FIRST_SEASON}'ten itibaren {list(STAKES_CUT_LINES_LEAGUE_PHASE)} "
+         f"sıralarından takımın o anki sırasına en yakın olanı, öncesinde {STAKES_CUT_LINE_GROUP}. "
+         "Sıralama: puan, averaj, atılan gol (UEFA resmî sırası). Puan: galibiyet 3, beraberlik 1, "
+         "yenilgi 0. Kalan maç = takımın o aşamadaki toplam maç sayısı eksi D'den önce oynadığı "
+         "(fikstür önceden bilindiği için kalan maç sayısı sızıntı değildir). Aynı gündeki tüm "
+         "maçlar gün BAŞINDAKİ tabloyla hesaplanır, güncellemeler gün sonunda uygulanır. Tablo "
+         f"{STAKES_MIN_TABLE_SIZE} takımdan küçükse NaN. TAHMİN ANINDA: değer puan tablosundan "
+         "gelir; FeatureStore.compute'a verilen fikstür tablosunda bu kolon yoksa NaN üretilir "
+         "ve bu grup/lig maçlarında tahmini KÖTÜLEŞTİRİR: eğitimde bu aşamanın bütün maçlarında değer "
+         "doludur, UEFA'da eleme turu olmayıp NaN olan maçlar yalnızca ön elemelerdir. Bu özelliği "
+         "kullanan bir modelde çağıran (ör. simülasyon) güncel puan durumundan değeri vermelidir."
+     )},
+    {"name": "away_stage_cut_gap", "dtype": "float64",
+     "source": "Kendi maç sonuçlarımızdan kurulan grup/lig aşaması puan tablosu",
+     "definition": (
+         "Deplasman takımın, maç tarihi D'den KESİN OLARAK önceki puan durumuna göre kendisine EN "
+         "YAKIN baraj çizgisindeki takımın puanı eksi kendi puanı; (3 * kalan maç + 1)'e bölünür. "
+         "Eksi değer barajın üstünde, artı değer altında olmak demektir; 0'a yakınlık maçın o takım "
+         "için kritik olduğunu gösterir. YALNIZCA UEFA ana yarışmalarının (CL, EL, UCOL) grup/lig "
+         "aşamasında tanımlıdır, diğer tüm maçlarda NaN'dır: iç liglerde baraj (şampiyonluk, Avrupa, "
+         "küme düşme) kuralı ligden lige değişir ve uydurulmaz, ön eleme ile eleme turlarında ise "
+         "puan tablosu yoktur. Tablo birimi: (yarışma, sezon, grup etiketi); grup etiketi "
+         "Transfermarkt tur alanından gelir -- "
+         f"{UEFA_LEAGUE_PHASE_FIRST_SEASON}-{str(UEFA_LEAGUE_PHASE_FIRST_SEASON + 1)[-2:]} "
+         "sezonundan itibaren tek 36 takımlı lig ('Group Stage'), öncesinde 8 ayrı grup "
+         "('Group A'..'Group H'). Baraj çizgisi: "
+         f"{UEFA_LEAGUE_PHASE_FIRST_SEASON}'ten itibaren {list(STAKES_CUT_LINES_LEAGUE_PHASE)} "
+         f"sıralarından takımın o anki sırasına en yakın olanı, öncesinde {STAKES_CUT_LINE_GROUP}. "
+         "Sıralama: puan, averaj, atılan gol (UEFA resmî sırası). Puan: galibiyet 3, beraberlik 1, "
+         "yenilgi 0. Kalan maç = takımın o aşamadaki toplam maç sayısı eksi D'den önce oynadığı "
+         "(fikstür önceden bilindiği için kalan maç sayısı sızıntı değildir). Aynı gündeki tüm "
+         "maçlar gün BAŞINDAKİ tabloyla hesaplanır, güncellemeler gün sonunda uygulanır. Tablo "
+         f"{STAKES_MIN_TABLE_SIZE} takımdan küçükse NaN. TAHMİN ANINDA: değer puan tablosundan "
+         "gelir; FeatureStore.compute'a verilen fikstür tablosunda bu kolon yoksa NaN üretilir "
+         "ve bu grup/lig maçlarında tahmini KÖTÜLEŞTİRİR: eğitimde bu aşamanın bütün maçlarında değer "
+         "doludur, UEFA'da eleme turu olmayıp NaN olan maçlar yalnızca ön elemelerdir. Bu özelliği "
+         "kullanan bir modelde çağıran (ör. simülasyon) güncel puan durumundan değeri vermelidir."
+     )},
     {"name": "mkt_elo_diff", "dtype": "float64",
      "source": "Piyasa Elo'su (football-data kapanış oranları + tüm maç sonuçları)",
      "definition": (
@@ -334,6 +396,7 @@ FEATURE_SPECS += [
 FEATURE_GROUPS = {
     "base": ["elo_diff", "is_knockout", "is_uefa"],
     "market": ["mkt_elo_diff"],
+    "stakes": ["home_stage_cut_gap", "away_stage_cut_gap"],
     "shots": ["home_sot_share", "away_sot_share", "home_shot_share", "away_shot_share"],
     "form": ["home_form", "away_form"],
     "squad_value": ["home_squad_value", "away_squad_value"],
@@ -1223,6 +1286,11 @@ class FeatureStore:
                 cols[f"{side}_{name}"] = player[:, j]
             last_day = self._last_match.lookup(key, day, strict=True, max_gap=np.iinfo(np.int32).max)
             cols[f"{side}_rest_days"] = np.minimum(day - last_day, REST_DAYS_CAP)
+            # Maçın önemi: _AsOfIndex'te tutulamaz, çünkü anahtar takım+gün değil
+            # takım+gün+AŞAMA. Fikstür tablosu değeri getirirse kullanılır, getirmezse NaN.
+            gap = f"{side}_stage_cut_gap"
+            cols[gap] = (fx[gap].astype("float64").to_numpy() if gap in fx.columns
+                         else np.full(len(fx), np.nan))
         cols["xi_value_diff"] = cols["home_xi_value"] - cols["away_xi_value"]
         out = pd.DataFrame(cols)[FEATURE_COLUMNS].astype("float64")
         out["home_elo"] = home_elo
@@ -1235,6 +1303,161 @@ class FeatureStore:
 # =============================================================================
 # Sızıntı / tutarlılık kontrolleri (eğitim bunları geçmezse durur)
 # =============================================================================
+
+# =============================================================================
+# Maçın önemi: grup/lig aşaması puan tablosu
+# =============================================================================
+
+def _stage_cut_line(season_start: int, table_size: int, rank: int) -> int | None:
+    """Takımın o anki sırasına EN YAKIN baraj çizgisi (tanım: home_stage_cut_gap)."""
+    if season_start >= UEFA_LEAGUE_PHASE_FIRST_SEASON:
+        if table_size <= max(STAKES_CUT_LINES_LEAGUE_PHASE):
+            return None          # beklenmedik tablo boyu: zorlamayız
+        return min(STAKES_CUT_LINES_LEAGUE_PHASE, key=lambda c: abs(rank - c))
+    return STAKES_CUT_LINE_GROUP
+
+
+def _stage_keys(matches: pd.DataFrame) -> pd.Series:
+    """Tablo birimi anahtarı: yalnızca UEFA ana yarışmalarının grup/lig aşaması; gerisi None."""
+    tur = matches["uefa_round"].astype("string").str.strip().str.lower()
+    uygun = (matches["competition"].isin("uefa:" + pd.Index(sorted(UEFA_MAIN_COMPETITION_IDS)))
+             & (matches["is_knockout"].astype(float) == 0.0)
+             & tur.str.startswith("group", na=False))
+    k = pd.Series(None, index=matches.index, dtype=object)
+    k[uygun] = (matches.loc[uygun, "competition"] + "|"
+                + matches.loc[uygun, "season_start"].astype(str) + "|"
+                + tur[uygun])
+    return k
+
+
+def build_stage_cut_gap(matches: pd.DataFrame) -> pd.DataFrame:
+    """
+    İki tarafın "baraja uzaklığı" (tam tanım: FEATURE_SPECS / home_stage_cut_gap).
+    Puan tablosu KENDİ maç sonuçlarımızdan gün gün kurulur; bir maçın özelliği, o maçın
+    gününden KESİN OLARAK önceki tabloyla hesaplanır (aynı günün maçları tabloya girmez).
+    """
+    out = pd.DataFrame(np.nan, index=matches.index,
+                       columns=["home_stage_cut_gap", "away_stage_cut_gap"])
+    m = matches.assign(_stage=_stage_keys(matches))
+    m = m[m["_stage"].notna()]
+    kayit = []
+    for _, blok in m.groupby("_stage", sort=False):
+        blok = blok.sort_values("date", kind="stable")
+        takimlar = list(pd.unique(pd.concat([blok["home_key"], blok["away_key"]])))
+        n = len(takimlar)
+        if n < STAKES_MIN_TABLE_SIZE:
+            continue
+        sayim = pd.concat([blok["home_key"], blok["away_key"]]).value_counts()
+        toplam = {t: int(sayim.get(t, 0)) for t in takimlar}
+        sezon = int(blok["season_start"].iloc[0])
+        puan = dict.fromkeys(takimlar, 0)
+        averaj = dict.fromkeys(takimlar, 0)
+        attigi = dict.fromkeys(takimlar, 0)
+        oynanan = dict.fromkeys(takimlar, 0)
+        for _, gun in blok.groupby("date", sort=True):
+            # --- gün BAŞINDAKİ tablo
+            sirali = sorted(takimlar, key=lambda t: (-puan[t], -averaj[t], -attigi[t]))
+            yer = {t: i + 1 for i, t in enumerate(sirali)}
+            for idx, h, a in zip(gun.index, gun["home_key"], gun["away_key"]):
+                for taraf, t in (("home", h), ("away", a)):
+                    c = _stage_cut_line(sezon, n, yer[t])
+                    if c is None:
+                        continue
+                    kalan = toplam[t] - oynanan[t]
+                    kayit.append((idx, taraf,
+                                  (puan[sirali[c - 1]] - puan[t]) / (3 * kalan + 1)))
+            # --- gün SONUNDA güncelle
+            for h, a, hg, ag in zip(gun["home_key"], gun["away_key"],
+                                    gun["home_goals"], gun["away_goals"]):
+                hg, ag = int(hg), int(ag)
+                puan[h] += 3 if hg > ag else 1 if hg == ag else 0
+                puan[a] += 3 if ag > hg else 1 if hg == ag else 0
+                averaj[h] += hg - ag
+                averaj[a] += ag - hg
+                attigi[h] += hg
+                attigi[a] += ag
+                oynanan[h] += 1
+                oynanan[a] += 1
+    if kayit:
+        kd = pd.DataFrame(kayit, columns=["idx", "taraf", "gap"])
+        for taraf in ("home", "away"):
+            alt = kd[kd["taraf"] == taraf]
+            out.loc[alt["idx"].to_numpy(), f"{taraf}_stage_cut_gap"] = alt["gap"].to_numpy()
+    return out
+
+
+def assert_stakes_no_leakage(matches: pd.DataFrame, features: pd.DataFrame) -> None:
+    """
+    İki bağımsız kontrol:
+      1. Özellik YALNIZCA UEFA ana yarışmalarının grup/lig aşamasında dolu olmalı.
+      2. Bir takımın aşamadaki İLK maçında puanı 0'dır, dolayısıyla baraja uzaklığı eksi OLAMAZ.
+         Gelecek sonuçlar tabloya sızsaydı bu satırlarda eksi değerler çıkardı.
+      3. Örneklenen satırlarda puan tablosu, maç tarihinden önceki sonuçlardan bağımsızca
+         yeniden hesaplanır ve değer birebir karşılaştırılır.
+    """
+    stage = _stage_keys(matches)
+    dolu = features["home_stage_cut_gap"].notna().to_numpy()
+    beklenmeyen = int((dolu & stage.isna().to_numpy()).sum())
+    if beklenmeyen:
+        raise AssertionError(f"stakes: tablo birimi olmayan {beklenmeyen} maçta özellik dolu")
+
+    m = matches.assign(_stage=stage, _gap_h=features["home_stage_cut_gap"].to_numpy())
+    m = m[m["_stage"].notna() & m["_gap_h"].notna()]
+    if m.empty:
+        log.warning("stakes: hiçbir maçta grup tablosu kurulamadı; özellik tamamen boş.")
+        return
+
+    # 2) takımın aşamadaki İLK maçında (ev ya da deplasman, hangisi önceyse) eksi değer olamaz
+    uzun = pd.concat([
+        matches.assign(_stage=stage)[["_stage", "home_key", "date"]].rename(columns={"home_key": "t"}),
+        matches.assign(_stage=stage)[["_stage", "away_key", "date"]].rename(columns={"away_key": "t"}),
+    ])
+    uzun = uzun[uzun["_stage"].notna()]
+    ilk_gun = uzun.groupby(["_stage", "t"], sort=False)["date"].min()
+    esle = pd.MultiIndex.from_arrays([m["_stage"], m["home_key"]])
+    ilk = m[ilk_gun.reindex(esle).to_numpy() == m["date"].to_numpy()]
+    if (ilk["_gap_h"] < -1e-9).any():
+        kotu = ilk[ilk["_gap_h"] < -1e-9]
+        raise AssertionError(
+            f"stakes: {len(kotu)} takımın aşamadaki İLK maçında baraj farkı eksi "
+            f"(gelecek sonuç sızıntısı); örnek: {kotu.iloc[0]['home_key']} "
+            f"{kotu.iloc[0]['date'].date()} {kotu.iloc[0]['_gap_h']:.4f}")
+
+    # 3) bağımsız yeniden hesaplama
+    ornek = m.sample(min(250, len(m)), random_state=11)
+    bloklar = {k: b for k, b in matches.assign(_stage=stage).groupby("_stage", sort=False)}
+    for _, satir in ornek.iterrows():
+        blok = bloklar[satir["_stage"]]
+        takimlar = list(pd.unique(pd.concat([blok["home_key"], blok["away_key"]])))
+        n = len(takimlar)
+        onceki = blok[blok["date"] < satir["date"]]
+        puan = dict.fromkeys(takimlar, 0)
+        averaj = dict.fromkeys(takimlar, 0)
+        attigi = dict.fromkeys(takimlar, 0)
+        for h, a, hg, ag in zip(onceki["home_key"], onceki["away_key"],
+                                onceki["home_goals"], onceki["away_goals"]):
+            hg, ag = int(hg), int(ag)
+            puan[h] += 3 if hg > ag else 1 if hg == ag else 0
+            puan[a] += 3 if ag > hg else 1 if hg == ag else 0
+            averaj[h] += hg - ag
+            averaj[a] += ag - hg
+            attigi[h] += hg
+            attigi[a] += ag
+        sirali = sorted(takimlar, key=lambda t: (-puan[t], -averaj[t], -attigi[t]))
+        yer = sirali.index(satir["home_key"]) + 1
+        c = _stage_cut_line(int(satir["season_start"]), n, yer)
+        sayim = pd.concat([blok["home_key"], blok["away_key"]]).value_counts()
+        kalan = int(sayim.get(satir["home_key"], 0)) - len(
+            onceki[(onceki["home_key"] == satir["home_key"])
+                   | (onceki["away_key"] == satir["home_key"])])
+        beklenen = (puan[sirali[c - 1]] - puan[satir["home_key"]]) / (3 * kalan + 1)
+        if abs(beklenen - satir["_gap_h"]) > 1e-9:
+            raise AssertionError(
+                f"stakes: bağımsız hesap uyuşmadı ({satir['home_key']} "
+                f"{satir['date'].date()}): beklenen {beklenen:.6f}, gelen {satir['_gap_h']:.6f}")
+    log.info("stakes: %d maçta baraj farkı dolu; %d satır bağımsız hesapla doğrulandı.",
+             len(m), len(ornek))
+
 
 def assert_form_has_no_leakage(matches: pd.DataFrame, features: pd.DataFrame) -> None:
     """Form ve gol formu, açık (bağımsız yazılmış) shift(1).rolling(...) hesabıyla birebir aynı olmalı."""

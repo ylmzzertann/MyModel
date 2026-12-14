@@ -71,9 +71,10 @@ Tüm özellikler maç tarihinden **kesin olarak önceki** bilgiyle hesaplanır. 
 |---|---|---|
 | `base` | Ligler arası Elo farkı (ev avantajı dahil), eleme turu mu, UEFA maçı mı | ✔ |
 | `shots` | Son 10 maçta isabetli şut payı ve şut payı (xG'nin erişilebilir yerine geçeni) | ✔ |
-| `goals_form` | Son 5 maçta atılan ve yenilen gol ortalamaları | ✔ |
+| `goals_form` | Son 10 maçta atılan ve yenilen gol ortalamaları (en az 5 maç) | ✔ |
 | `form` | Son 5 maçın puan ortalaması | eşiği geçemedi |
 | `market` | **Piyasa Elo'su:** oranı olan maçlarda güncelleme, sonuç ile kapanış oranlarının ima ettiği beklenen skorun karışımı. Oranlar yalnızca geçmiş maçlardan rating öğrenmek için kullanılır; simülasyonda da çalışır. | ✔ |
+| `stakes` | UEFA grup/lig aşamasında takımın en yakın baraj çizgisine puan uzaklığı | **kapalı:** simülasyon puan durumunu göndermiyor |
 | `lines`, `xi_value`, `squad_value`, `production`, `experience`, `continuity` | Düzenli ilk 11'in hat değerleri, ilk 11 / kadro değeri, gol+asist üretimi, yaş ve UEFA tecrübesi, rotasyon | **kaynak kurudu, çıkarıldı** |
 | `rest` | Dinlenme günü | eşiği geçemedi |
 
@@ -273,10 +274,12 @@ Windows Görev Zamanlayıcı'daki **"futbol-ml-modeli haftalik guncelleme"** gö
 | Performans | En az 300 maçta modelin piyasa farkı, testteki farktan 0.02'den fazla kötü |
 
 **Çıkarılan özellik grupları.** `weekly_update.EXCLUDED_FEATURE_GROUPS` listesindeki gruplar yeniden
-eğitimde `--exclude-groups` ile modelin dışında bırakılır. Şu an listede oyuncu bazlı altı grup var,
-çünkü kaynakları kurudu. Bu gerekli: özellik seçimi bir kolonu yalnızca **eğitim döneminde** boşsa atar,
+eğitimde `--exclude-groups` ile modelin dışında bırakılır. Listede iki farklı nedenle duran gruplar var.
+Oyuncu bazlı altı grup, kaynakları kuruduğu için çıkarıldı. Bu gerekli: özellik seçimi bir kolonu yalnızca **eğitim döneminde** boşsa atar,
 o dönemde (2014-2025) bu özellikler doluydu — yani liste olmasa her yeniden eğitim onları geri seçer ve
-model üretimde NaN beslenirdi. Canlı bir oyuncu kaynağı eklenirse liste boşaltılıp model yeniden eğitilmeli.
+model üretimde NaN beslenirdi. Canlı bir oyuncu kaynağı eklenirse bu altı grup listeden çıkarılıp model
+yeniden eğitilmeli. `stakes` ise simülasyon güncel puan durumunu göndermediği için listede; oyuncu
+kaynağı gelse bile, puan durumu gönderilmeye başlanana kadar kalmalı.
 
 **Eğitim güvenli şekilde yapılır:**
 - Yeni model önce `models/staging/` klasöründe eğitilir.
@@ -312,7 +315,7 @@ Aşağıdakilerin hepsi, `team_aliases.csv` hariç, haftalık görev tarafından
 | Ne | Ne sıklıkla | Neden |
 |---|---|---|
 | football-data | tahminden önce, sezon içinde haftalık | Elo, piyasa Elo'su, form, şut payı son maçlara bakar |
-| Transfermarkt veri seti | yeni sürüm yayımlandıkça | UEFA maçları ve oyuncu verisi. **Not:** güncelleme Temmuz 2026'da durdu; oyuncu özellikleri modelden çıkarıldı. Yeni sürüm gelirse `weekly_update.EXCLUDED_FEATURE_GROUPS` boşaltılıp model yeniden eğitilmeli. |
+| Transfermarkt veri seti | yeni sürüm yayımlandıkça | UEFA maçları ve oyuncu verisi. **Not:** güncelleme Temmuz 2026'da durdu; oyuncu özellikleri modelden çıkarıldı. Yeni sürüm gelirse oyuncu grupları `weekly_update.EXCLUDED_FEATURE_GROUPS` listesinden çıkarılıp model yeniden eğitilmeli (`stakes` hariç). |
 | `team_aliases.csv` | yeni takım / terfi / eşleşmeyen ad çıkınca | eşleşmeyen kulüplerin geçmişi birleşmez |
 | Model (`python -m src.train`) | sezon sonunda; üretim için ardından `--refit-all` | yeni sezonu öğrenmek için |
 | Simülasyon tahmin tablosu (`python -m src.export_predictions`) | veri güncellendikçe ya da simülasyonun takım listesi değişince | tablo, referans tarihteki takım durumunu yansıtır |
@@ -336,7 +339,7 @@ Aşağıdakilerin hepsi, `team_aliases.csv` hariç, haftalık görev tarafından
 ## Bilinen sınırlamalar
 
 - **Transfermarkt veri seti 6 Temmuz 2026'da durdu.** 2025-26 UEFA finalleri ve 2026 yazı ön eleme maçları yok. Oyuncu kadro kayıtları 28.06.2026'da donduğu için oyuncu bazlı özellikler 29.11.2026'da modelden çıkarıldı; bedeli UEFA maçlarında log-loss 0.0057 (bkz. [DEVAM.md](DEVAM.md)).
-- **UEFA maç sonuçları da aynı kaynaktan geliyor.** Veri setinin son maçı 24.05.2026 olduğu için 2026-27 UEFA maçları Elo'yu beslemiyor.
+- **UEFA maç sonuçları da aynı kaynaktan geliyor.** Veri setinin son maçı 24.05.2026 olduğu için modelin verisinde 2026-27 sezonundan hiç UEFA maçı yok (normal bir sezonda ~925). 06.12.2026'da ölçüldü: bunun **doğruluğa etkisi ölçülemedi** (796 UEFA maçında +0.0074, t = 1.53, güven aralığı sıfırı kesiyor) — kulüplerin gücü iç lig maçlarından güncellenmeye devam ettiği için. Bedel kapsamada: aynı kaynak **44 küçük lig kulübünün tek kaynağı**, onlar donunca o kulüplerin Elo'su tamamen kayboluyor ve UEFA maçlarının %14'ü tahmin edilemiyor (çoğu Konferans Ligi). Ayrıntı [DEVAM.md](DEVAM.md).
 - **Oyuncu bazlı özellik yok.** Sakatlık, ceza ve kesin kadronun yanı sıra ilk 11 piyasa değerleri de modelde değil.
 - **İç ligi kapsanmayan ülkelerin kulüpleri** (Azerbaycan, Kıbrıs, Macaristan vb.) için Elo yalnızca UEFA maçlarından hesaplanıyor. Oyuncu ve şut özellikleri çoğunlukla NaN.
 - **Şut verisi eksik.** 2017 öncesi pek çok ligde ve football-data "extra" liglerinde (İskandinavya, Polonya, Romanya, Avusturya, İsviçre) yok.

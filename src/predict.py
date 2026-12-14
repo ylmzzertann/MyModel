@@ -318,7 +318,12 @@ class MatchPredictor:
         elo_missing olan satırlarda olasılıklar NaN'dır (Elo olmadan tahmin yapılmaz).
         """
         fx = fixtures.reset_index(drop=True)
-        feats = self.store.compute(fx[["date", "home_key", "away_key", "neutral", "is_knockout", "is_uefa"]])
+        cols = ["date", "home_key", "away_key", "neutral", "is_knockout", "is_uefa"]
+        # Maçın önemi (baraja uzaklık) veriden hesaplanamaz: güncel puan durumunu yalnızca çağıran
+        # bilir. Fikstür tablosunda varsa kullanılır, yoksa NaN kalır. Özelliği kullanan bir modelde
+        # grup/lig aşaması maçı için NaN bırakmak tahmini kötüleştirir (bkz. özelliğin tanımı).
+        cols += [c for c in ("home_stage_cut_gap", "away_stage_cut_gap") if c in fx.columns]
+        feats = self.store.compute(fx[cols])
         elo_missing = feats["elo_diff"].isna().to_numpy()
         X = feats[self.feature_columns]
         self._validate_features(X, n_rows=len(fx))
